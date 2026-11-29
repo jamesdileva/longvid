@@ -115,6 +115,15 @@ app.whenReady().then(async () => {
     });
     return result.canceled ? null : result.filePaths[0];
   });
+  ipcMain.handle('longvid:choose-directory', async () => {
+    // Native directory picker for watched folders; the backend validates the
+    // path before it is ever stored or polled.
+    const result = await dialog.showOpenDialog(mainWindow ?? undefined, {
+      title: 'Watch folder',
+      properties: ['openDirectory'],
+    });
+    return result.canceled ? null : result.filePaths[0];
+  });
 
   backendProcess = spawnBackend();
   const healthy = backendProcess ? await waitFor(HEALTH_URL, STARTUP_TIMEOUT_MS) : false;

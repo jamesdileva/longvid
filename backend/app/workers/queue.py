@@ -25,6 +25,7 @@ JobHandler = Callable[[Session, ProcessingJob], None]
 
 def run_job(job_id: int) -> None:
     """Execute one job end to end in a worker thread."""
+    epoch = _epoch
     db = get_sessionmaker()()
     try:
         job = job_service.get_job(db, job_id)
@@ -45,6 +46,12 @@ def run_job(job_id: int) -> None:
         logger.info("Job %s (%s) started", job.id, job.type.value)
         handler(db, job)
         logger.info("Job %s completed", job.id)
+        # Watcher-imported videos continue through the analysis chain without
+        # user input; manually started jobs stop here.
+        if epoch == _epoch:
+            from app.workers.automation import advance_auto_chain
+
+            advance_auto_chain(db, job_id)
     except job_service.JobCancelledError:
         logger.info("Job %s cancelled by user", job_id)
     except Exception as exc:  # worker failures must never kill the process
@@ -71,6 +78,9 @@ class JobQueue:
 
 
 _queue: JobQueue | None = None
+# Incremented on shutdown so jobs still running during teardown do not try to
+# enqueue their successor into a closed executor.
+_epoch = 0
 
 
 def get_queue() -> JobQueue:
@@ -83,7 +93,8 @@ def get_queue() -> JobQueue:
 
 def shutdown_queue() -> None:
     """Stop accepting jobs and drop the singleton (used by tests/shutdown)."""
-    global _queue
+    global _queue, _epoch
     if _queue is not None:
+        _epoch += 1
         _queue.shutdown()
         _queue = None

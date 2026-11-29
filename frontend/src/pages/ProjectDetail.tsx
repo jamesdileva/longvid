@@ -4,11 +4,13 @@ import CandidatesPanel from '../components/CandidatesPanel';
 import ClipsPanel from '../components/ClipsPanel';
 import VideoCard from '../components/VideoCard';
 import VideoImportForm from '../components/VideoImportForm';
+import WatchedFoldersPanel from '../components/WatchedFoldersPanel';
 import { getProject, updateProject } from '../services/projects';
 import { deleteVideo, importVideo, listVideos } from '../services/videos';
 import { generateCandidates } from '../services/candidates';
 import { listContentProfiles, updateContentProfile } from '../services/contentProfiles';
-import { listVideoJobs, processVideo } from '../services/jobs';import type { Project } from '../types/project';
+import { listVideoJobs, processVideo } from '../services/jobs';
+import type { Project } from '../types/project';
 import type { Video } from '../types/video';
 import type { ContentProfile } from '../types/contentProfile';
 import type { Job } from '../types/job';
@@ -214,6 +216,15 @@ export default function ProjectDetail() {
     }
   }
 
+  // A watched-folder scan imported new videos; reload the list.
+  async function handleVideosChanged() {
+    try {
+      setVideos(await listVideos(id));
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to reload videos');
+    }
+  }
+
   async function toggleStatus() {
     if (!project) return;
     const next = project.status === 'active' ? 'archived' : 'active';
@@ -299,6 +310,14 @@ export default function ProjectDetail() {
             ))}
           </ul>
         )}
+      </div>
+
+      <div className="panel">
+        <h2>Watched Folders</h2>
+        <p className="empty-note">
+          New videos in watched folders are imported and processed automatically.
+        </p>
+        <WatchedFoldersPanel projectId={id} onVideosChanged={() => void handleVideosChanged()} />
       </div>
 
       <div className="panel">

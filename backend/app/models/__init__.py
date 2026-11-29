@@ -13,6 +13,7 @@ from app.models.project import Project, ProjectStatus
 from app.models.scene import Scene
 from app.models.transcript import Transcript, TranscriptSegment
 from app.models.video import Video, VideoStatus
+from app.models.watched_folder import WatchedFolder
 
 __all__ = [
     "CandidateStatus",
@@ -32,4 +33,5 @@ __all__ = [
     "TranscriptSegment",
     "Video",
     "VideoStatus",
+    "WatchedFolder",
 ]

@@ -10,5 +10,7 @@ contextBridge.exposeInMainWorld('longvid', {
   getBackendBaseUrl: () => ipcRenderer.invoke('longvid:get-backend-url'),
   /** Open the native video file dialog; resolves to a path or null. */
   chooseVideo: () => ipcRenderer.invoke('longvid:choose-video'),
+  /** Open the native directory picker for watched folders; resolves to a path or null. */
+  chooseDirectory: () => ipcRenderer.invoke('longvid:choose-directory'),
   platform: process.platform,
 });

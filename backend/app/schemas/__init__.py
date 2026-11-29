@@ -15,6 +15,11 @@ from app.schemas.videos import (
     VideoImportRequest,
     VideoRead,
 )
+from app.schemas.watched_folders import (
+    WatchedFolderCreate,
+    WatchedFolderRead,
+    WatchedFolderUpdate,
+)
 
 __all__ = [
     "CandidateRead",
@@ -40,4 +45,7 @@ __all__ = [
     "VideoContentProfileUpdate",
     "VideoImportRequest",
     "VideoRead",
+    "WatchedFolderCreate",
+    "WatchedFolderRead",
+    "WatchedFolderUpdate",
 ]

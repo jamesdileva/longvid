@@ -5,6 +5,8 @@ export interface LongVidBridge {
   getBackendBaseUrl(): Promise<string>;
   /** Opens the native file dialog and returns an absolute path or null. */
   chooseVideo(): Promise<string | null>;
+  /** Opens the native directory picker for watched folders and returns a path or null. */
+  chooseDirectory(): Promise<string | null>;
   platform: string;
 }
 

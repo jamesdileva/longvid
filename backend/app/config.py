@@ -42,6 +42,10 @@ class Settings(BaseSettings):
     # Background job processing.
     job_workers: int = 2
 
+    # Watched folders (roadmap 14.1): poll enabled folders for new videos.
+    watch_enabled: bool = True
+    watch_interval_seconds: float = 30.0
+
     # Transcription (architecture §8): provider name + model settings.
     transcription_provider: str = "whisper"
     whisper_model: str = "tiny"

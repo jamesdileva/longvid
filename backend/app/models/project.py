@@ -13,6 +13,7 @@ from app.utils.time import utcnow
 
 if TYPE_CHECKING:
     from app.models.video import Video
+    from app.models.watched_folder import WatchedFolder
 
 
 class ProjectStatus(str, enum.Enum):
@@ -40,6 +41,10 @@ class Project(Base):
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow, nullable=False)
 
     videos: Mapped[list["Video"]] = relationship(
+        back_populates="project",
+        cascade="all, delete-orphan",
+    )
+    watched_folders: Mapped[list["WatchedFolder"]] = relationship(
         back_populates="project",
         cascade="all, delete-orphan",
     )
