@@ -12,12 +12,14 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
 
 from app import __version__
 from app.api import api_router
-from app.config import get_settings
+from app.config import REPO_ROOT, Settings, get_settings
 from app.database import init_db
 from app.workers.queue import resume_pending_jobs, shutdown_queue
 from app.workers.watcher import start_watcher, stop_watcher
@@ -59,7 +61,53 @@ def create_app() -> FastAPI:
         allow_headers=["*"],
     )
     app.include_router(api_router)
+    _mount_web_app(app)
     return app
+
+
+def _resolve_web_dist(settings: Settings) -> Path | None:
+    """Frontend build directory to serve, or None when web mode is off."""
+    if settings.web_dist_dir is not None:
+        candidate = Path(settings.web_dist_dir)
+        return candidate if (candidate / "index.html").is_file() else None
+    if not settings.web_enabled:
+        return None
+    candidate = REPO_ROOT / "frontend" / "dist"
+    return candidate if (candidate / "index.html").is_file() else None
+
+
+def _mount_web_app(app: FastAPI) -> None:
+    """Serve the built frontend with SPA fallback (roadmap 20 web mode).
+
+    API routes were registered first and keep precedence; unknown non-API
+    paths fall back to index.html (with an API-base meta marker the
+    frontend uses to resolve same-origin API URLs). No auth exists in web
+    mode — the bind address is the trust boundary (default loopback).
+    """
+    dist = _resolve_web_dist(get_settings())
+    if dist is None:
+        return
+    logger.info("Serving web UI from %s", dist)
+    assets = dist / "assets"
+    if assets.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets), name="web-assets")
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa_fallback(full_path: str) -> HTMLResponse:
+        if full_path == "api" or full_path.startswith("api/"):
+            raise HTTPException(status_code=404, detail="Not Found")
+        index = dist / "index.html"
+        if not index.is_file():
+            raise HTTPException(status_code=404, detail="Not Found")
+        html = index.read_text(encoding="utf-8")
+        if "longvid-api-base" not in html:
+            marker = '<meta name="longvid-api-base" content="/api">'
+            html = (
+                html.replace("</head>", f"{marker}</head>", 1)
+                if "</head>" in html
+                else marker + html
+            )
+        return HTMLResponse(html)
 
 
 app = create_app()

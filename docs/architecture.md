@@ -1132,6 +1132,14 @@ Polish shipped with packaging: a real Settings page backed by
 FFprobe availability on the Dashboard, drag-and-drop video import via the
 preload `webUtils` bridge, and a global React error boundary.
 
+Web mode (Phase 20 follow-up): with `LONGVID_WEB_ENABLED=true` (or an
+explicit `LONGVID_WEB_DIST_DIR`), the backend serves the built frontend
+same-origin — assets statically, client routes via SPA fallback — and
+injects a `longvid-api-base` meta marker the frontend uses to resolve
+same-origin API URLs on any port/host. API routes keep precedence and
+unknown `/api/*` paths still 404 as JSON. There is no auth in web mode;
+the bind address remains the trust boundary (loopback by default).
+
 ---
 
 # 20. Real-Time Progress

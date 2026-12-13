@@ -20,6 +20,8 @@ def system_settings() -> SystemSettingsRead:
     return SystemSettingsRead(
         host=settings.host,
         port=settings.port,
+        web_enabled=settings.web_enabled or settings.web_dist_dir is not None,
+        web_dist_dir=str(settings.web_dist_dir) if settings.web_dist_dir else None,
         data_dir=str(settings.data_dir),
         llm_enabled=settings.llm_enabled,
         llm_provider=settings.llm_provider,

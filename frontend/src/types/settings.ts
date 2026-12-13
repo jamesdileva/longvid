@@ -3,6 +3,8 @@
 export interface SystemSettings {
   host: string;
   port: number;
+  web_enabled: boolean;
+  web_dist_dir: string | null;
   data_dir: string;
   llm_enabled: boolean;
   llm_provider: string;

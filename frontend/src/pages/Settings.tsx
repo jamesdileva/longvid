@@ -116,6 +116,8 @@ export default function Settings() {
           </dd>
           <dt>Data directory</dt>
           <dd>{settings.data_dir}</dd>
+          <dt>Web interface</dt>
+          <dd>{settings.web_enabled ? `Served by backend${settings.web_dist_dir ? ` (${settings.web_dist_dir})` : ''}` : 'Off (desktop/Vite only)'}</dd>
           <dt>FFmpeg</dt>
           <dd data-testid="settings-ffmpeg">{yesNo(settings.ffmpeg_available)}</dd>
           <dt>FFprobe</dt>

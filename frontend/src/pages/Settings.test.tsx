@@ -8,6 +8,8 @@ function settings(overrides: Partial<SystemSettings> = {}): SystemSettings {
   return {
     host: '127.0.0.1',
     port: 8790,
+    web_enabled: false,
+    web_dist_dir: null,
     data_dir: 'C:/data',
     llm_enabled: true,
     llm_provider: 'ollama',

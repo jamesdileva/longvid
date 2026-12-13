@@ -22,6 +22,11 @@ class Settings(BaseSettings):
 
     host: str = "127.0.0.1"
     port: int = 8790
+    # Web interface: serve the built frontend from this backend (roadmap 20).
+    # Explicit dist dir implies enabled; otherwise auto-detects frontend/dist
+    # when web_enabled. No auth — keep the bind on loopback unless trusted LAN.
+    web_enabled: bool = False
+    web_dist_dir: Path | None = None
     data_dir: Path = DEFAULT_DATA_DIR
     database_name: str = "longvid.db"
     log_level: str = "info"

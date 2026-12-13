@@ -101,6 +101,13 @@ Run the backend standalone (API on `http://127.0.0.1:8790`):
 backend\.venv\Scripts\python -m backend.app.main
 ```
 
+**Web mode:** build the frontend (`npm run build`), then start the backend
+with `LONGVID_WEB_ENABLED=true` (or set `LONGVID_WEB_DIST_DIR` to a built
+`dist/`) and open `http://127.0.0.1:8790/` in a browser — the backend serves
+the full UI same-origin. There is no authentication in web mode: keep the
+default loopback bind, or set `LONGVID_HOST=0.0.0.0` only on a trusted LAN.
+Native dialogs/tray are Electron-only; everything else works in the browser.
+
 ### Packaging (roadmap 20)
 
 The desktop app ships as an Electron shell with the Python backend frozen

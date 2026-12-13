@@ -15,6 +15,8 @@ class SystemSettingsRead(BaseModel):
 
     host: str
     port: int
+    web_enabled: bool
+    web_dist_dir: str | None
     data_dir: str
     llm_enabled: bool
     llm_provider: str
