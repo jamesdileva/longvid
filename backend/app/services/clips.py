@@ -498,15 +498,20 @@ def update_clip(
     *,
     start_seconds: float | None = None,
     end_seconds: float | None = None,
+    captions: bool | None = None,
+    zoom: bool | None = None,
+    pacing: bool | None = None,
+    audio_normalization: bool | None = None,
+    aspect_ratio: str | None = None,
 ) -> Clip | None:
-    """Update editable clip fields, including the timeline range (17.1).
+    """Update editable clip fields, timeline range, and manual overrides.
 
-    Range edits are clamped to the source duration and the profile's
-    duration cap, mark the clip pending for re-render, and drop the
-    time-derived plan sections (zoom/pacing/hook/trim/captions) that were
-    computed for the old range; framing is recomputed for the new range.
-    An actual title or range change is appended to the feedback history
-    as an ``edited`` event (roadmap 15.1).
+    Range edits follow 17.1 (clamp, drop stale sections, pending). Manual
+    overrides (17.2) regenerate only the overridden plan sections —
+    captions, zoom, pacing, audio, framing — from an effective profile
+    built on the clip's profile, preserving every untouched AI decision.
+    An actual title, range, or override change is appended to the
+    feedback history as an ``edited`` event (roadmap 15.1).
     """
     clip = get_clip(db, clip_id)
     if clip is None:
@@ -527,6 +532,25 @@ def update_clip(
             clip.status = ClipStatus.PENDING
             clip.error = None
             _apply_range_to_plan(clip, new_start, new_end)
+    overrides_provided = (
+        captions is not None
+        or zoom is not None
+        or pacing is not None
+        or audio_normalization is not None
+        or aspect_ratio is not None
+    )
+    if overrides_provided and _apply_overrides_to_plan(
+        db,
+        clip,
+        captions=captions,
+        zoom=zoom,
+        pacing=pacing,
+        audio_normalization=audio_normalization,
+        aspect_ratio=aspect_ratio,
+    ):
+        changed = True
+        clip.status = ClipStatus.PENDING
+        clip.error = None
     db.commit()
     db.refresh(clip)
     if changed:
@@ -539,6 +563,172 @@ def update_clip(
         )
         db.refresh(clip)
     return clip
+
+
+def _apply_overrides_to_plan(
+    db: Session,
+    clip: Clip,
+    *,
+    captions: bool | None,
+    zoom: bool | None,
+    pacing: bool | None,
+    audio_normalization: bool | None,
+    aspect_ratio: str | None,
+) -> bool:
+    """Regenerate overridden plan sections for the clip's current range (17.2).
+
+    Builds an effective profile from the clip's profile plus the provided
+    overrides, then rebuilds only those sections (framing, captions with
+    rewritten sidecar files, zoom pulses, pacing, audio). Untouched
+    sections — trim, hook, and any non-overridden treatment — are
+    preserved exactly. Returns True when a provided field actually
+    flipped the plan (no-op overrides report False and change nothing).
+    """
+    video = clip.video
+    if video is None:
+        return False
+    settings = get_settings()
+    try:
+        base_profile = get_profile(clip.editing_profile)
+    except UnknownProfileError:
+        base_profile = get_profile(DEFAULT_PROFILE_KEY)
+    changes: dict = {}
+    if captions is not None:
+        changes["captions"] = captions
+    if zoom is not None:
+        changes["zoom"] = zoom
+    if audio_normalization is not None:
+        changes["audio_normalization"] = audio_normalization
+    if aspect_ratio is not None:
+        changes["aspect_ratio"] = aspect_ratio
+    effective = replace(base_profile, **changes)
+
+    plan = dict(clip.editing_plan or {})
+    before = {
+        "aspect_ratio": plan.get("aspect_ratio"),
+        "captions": bool(plan.get("captions")),
+        "zoom": bool(plan.get("zoom")),
+        "audio_normalization": bool(plan.get("audio_normalization")),
+        "pacing": "pacing" in plan,
+        "zoom_pulses": "zoom_pulses" in plan,
+    }
+    start, end = clip.start_seconds, clip.end_seconds
+    if aspect_ratio is not None:
+        plan["aspect_ratio"] = effective.aspect_ratio
+    if zoom is not None:
+        plan["zoom"] = effective.zoom
+    if audio_normalization is not None:
+        plan["audio_normalization"] = effective.audio_normalization
+
+    framing_obj = None
+    if aspect_ratio is not None:
+        framing_obj = _framing_for_clip(effective, video, settings, start=start, end=end)
+        if framing_obj is not None:
+            plan["framing"] = framing_obj.to_dict()
+        else:
+            plan.pop("framing", None)
+
+    if audio_normalization is not None:
+        audio = audio_processing(
+            effective,
+            loudness_target_lufs=settings.audio_loudness_target_lufs,
+            true_peak_db=settings.audio_true_peak_db,
+            loudness_range=settings.audio_loudness_range,
+            gate_threshold_db=settings.audio_gate_threshold_db,
+        )
+        if audio is not None:
+            plan["audio"] = audio.to_dict()
+        else:
+            plan.pop("audio", None)
+
+    if captions is not None:
+        if captions and settings.captions_enabled:
+            segments = _transcript_segments(db, video.id)
+            cues = split_cues(
+                cues_for_range(segments, start=start, end=end),
+                max_words=settings.caption_max_words,
+            )
+            if cues:
+                emphases: dict[int, list[str]] = {}
+                if settings.caption_emphasis_enabled:
+                    for index, cue in enumerate(cues):
+                        words = detect_emphasis(cue.text, limit=settings.caption_emphasis_limit)
+                        if words:
+                            emphases[index] = words
+                write_caption_files(
+                    video.project_id,
+                    clip.id,
+                    srt=build_srt(cues),
+                    ass=build_ass(cues, style_for_profile(effective), emphases=emphases or None),
+                )
+                plan["captions"] = True
+                plan["caption_cue_count"] = len(cues)
+                if emphases:
+                    plan["caption_emphasis"] = {
+                        "style": style_for_profile(effective).name,
+                        "word_count": sum(len(words) for words in emphases.values()),
+                        "words": _unique_words(emphases),
+                    }
+                else:
+                    plan.pop("caption_emphasis", None)
+            else:
+                plan["captions"] = False
+                plan.pop("caption_cue_count", None)
+                plan.pop("caption_emphasis", None)
+        else:
+            plan["captions"] = False
+            plan.pop("caption_cue_count", None)
+            plan.pop("caption_emphasis", None)
+            _unlink_captions(clip)
+
+    if zoom is not None:
+        if zoom:
+            pulses = _zoom_for_clip(
+                effective,
+                video,
+                framing_obj,
+                settings,
+                start=start,
+                end=end,
+                emphasis_times=_emphasis_times(db, video.id),
+            )
+            if pulses is not None:
+                plan["zoom_pulses"] = pulses.to_dict()
+            else:
+                plan.pop("zoom_pulses", None)
+        else:
+            plan.pop("zoom_pulses", None)
+
+    if pacing is not None:
+        if pacing:
+            plan_start, plan_end = clamp_duration(effective, start, end)
+            decision = pacing_plan(
+                effective,
+                start_seconds=plan_start,
+                end_seconds=plan_end,
+                segments=_transcript_segments(db, video.id),
+                silences=_silence_runs(db, video.id),
+                scene_times=_scene_times(db, video.id),
+                max_removed_ratio=settings.pacing_max_removed_ratio,
+            )
+            plan["pacing"] = decision.to_dict()
+        else:
+            plan.pop("pacing", None)
+
+    clip.editing_plan = plan
+    flipped = False
+    if aspect_ratio is not None:
+        flipped = flipped or plan.get("aspect_ratio") != before["aspect_ratio"]
+    if captions is not None:
+        flipped = flipped or bool(plan.get("captions")) != before["captions"]
+    if zoom is not None:
+        flipped = flipped or bool(plan.get("zoom")) != before["zoom"]
+        flipped = flipped or ("zoom_pulses" in plan) != before["zoom_pulses"]
+    if audio_normalization is not None:
+        flipped = flipped or bool(plan.get("audio_normalization")) != before["audio_normalization"]
+    if pacing is not None:
+        flipped = flipped or ("pacing" in plan) != before["pacing"]
+    return flipped
 
 
 def _clamp_range(

@@ -5,6 +5,7 @@ import {
   listProjectClips,
   listVideoClips,
   updateClip,
+  updateClipOverrides,
   updateClipRange,
 } from './clips';
 
@@ -116,6 +117,29 @@ describe('clips service', () => {
     expect(url).toBe(`${BASE}/clips/1`);
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(init.body)).toEqual({ start_seconds: 800, end_seconds: 840 });
+  });
+
+  it('updateClipOverrides patches snake_case override fields', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ ...CLIP, status: 'pending' }) });
+
+    await updateClipOverrides(1, {
+      captions: true,
+      zoom: false,
+      pacing: true,
+      audioNormalization: true,
+      aspectRatio: '9:16',
+    });
+
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${BASE}/clips/1`);
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({
+      captions: true,
+      zoom: false,
+      pacing: true,
+      audio_normalization: true,
+      aspect_ratio: '9:16',
+    });
   });
 
   it('deleteClip issues a DELETE', async () => {

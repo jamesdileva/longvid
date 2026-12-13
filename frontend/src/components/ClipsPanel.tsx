@@ -1,10 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ClipTimeline from './ClipTimeline';
-import { deleteClip, generateClips, listProjectClips, updateClipRange } from '../services/clips';
+import ManualOverridePanel from './ManualOverridePanel';
+import {
+  deleteClip,
+  generateClips,
+  listProjectClips,
+  updateClipOverrides,
+  updateClipRange,
+} from '../services/clips';
 import { listEditingProfiles } from '../services/editingProfiles';
 import { createExport, listExportPresets, listProjectExports } from '../services/exports';
 import { assetUrl } from '../services/videos';
-import type { Clip, ClipSelection } from '../types/clip';
+import type { Clip, ClipOverrides, ClipSelection } from '../types/clip';
 import type { EditingProfile } from '../types/editingProfile';
 import type { Export, ExportPreset } from '../types/export';
 import { formatDuration, formatFileSize } from '../utils/format';
@@ -166,6 +173,12 @@ export default function ClipsPanel({ projectId, videos, onJobsChanged }: ClipsPa
     const updated = await updateClipRange(clipId, startSeconds, endSeconds);
     setClips((current) => current.map((clip) => (clip.id === updated.id ? updated : clip)));
     // The backend queued a re-render for the new range.
+    onJobsChanged?.(updated.video_id);
+  }
+
+  async function handleSaveOverrides(clipId: number, overrides: ClipOverrides) {
+    const updated = await updateClipOverrides(clipId, overrides);
+    setClips((current) => current.map((clip) => (clip.id === updated.id ? updated : clip)));
     onJobsChanged?.(updated.video_id);
   }
 
@@ -338,6 +351,9 @@ export default function ClipsPanel({ projectId, videos, onJobsChanged }: ClipsPa
                   durationSeconds={durationById.get(clip.video_id) ?? null}
                   onSave={handleSaveRange}
                 />
+              )}
+              {clip.status !== 'generating' && (
+                <ManualOverridePanel clip={clip} onSave={handleSaveOverrides} />
               )}
               {clip.status === 'failed' && clip.error && (
                 <p className="error-note" role="alert">

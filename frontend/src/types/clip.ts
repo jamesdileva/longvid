@@ -98,6 +98,15 @@ export interface EditingPlan {
   hook?: EditingPlanHook;
 }
 
+/** Manual override choices (roadmap 17.2), mirrored by ClipUpdate. */
+export interface ClipOverrides {
+  captions: boolean;
+  zoom: boolean;
+  pacing: boolean;
+  audioNormalization: boolean;
+  aspectRatio: string;
+}
+
 export interface Clip {
   id: number;
   video_id: number;

@@ -171,6 +171,34 @@ describe('ClipsPanel', () => {
     expect(onJobsChanged).toHaveBeenCalledWith(7);
   });
 
+  it('applies manual overrides and shows the pending re-render', async () => {
+    vi.spyOn(clipsService, 'listProjectClips').mockResolvedValue([clip()]);
+    const overridesSpy = vi
+      .spyOn(clipsService, 'updateClipOverrides')
+      .mockResolvedValue(clip({ status: 'pending' }));
+    const onJobsChanged = vi.fn();
+
+    render(<ClipsPanel projectId="p" videos={VIDEOS} onJobsChanged={onJobsChanged} />);
+
+    await waitFor(() => expect(screen.getByTestId('manual-override')).toBeInTheDocument());
+    fireEvent.click(screen.getByLabelText('Captions'));
+    fireEvent.click(screen.getByRole('button', { name: 'Apply overrides' }));
+
+    await waitFor(() => {
+      expect(overridesSpy).toHaveBeenCalledWith(1, {
+        captions: true,
+        zoom: false,
+        pacing: false,
+        audioNormalization: false,
+        aspectRatio: 'original',
+      });
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('clip-status')).toHaveTextContent('pending');
+    });
+    expect(onJobsChanged).toHaveBeenCalledWith(7);
+  });
+
   it('shows the empty state before generation', async () => {
     vi.spyOn(clipsService, 'listProjectClips').mockResolvedValue([]);
 

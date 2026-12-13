@@ -739,6 +739,25 @@ a {
   font-variant-numeric: tabular-nums;
 }
 
+.manual-override {
+  margin-top: 10px;
+  max-width: 640px;
+}
+
+.manual-override-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.manual-override-controls label {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+}
+
 .status-pill.pending {
   background: rgba(148, 163, 184, 0.15);
   color: var(--muted);

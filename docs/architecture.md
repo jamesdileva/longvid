@@ -573,8 +573,18 @@ duration cap, marks the clip pending (re-render is queued automatically),
 and drops the time-derived editing-plan sections (zoom pulses, pacing,
 hook, trim, caption cues) that were computed for the old range while
 recomputing framing for the new one. Range edits also record an
-`edited` feedback event. Manual crop/caption/effect overrides follow in
-Phase 17.2.
+`edited` feedback event.
+
+Manual overrides (Phase 17.2) ride the same PATCH: `captions`, `zoom`,
+`pacing`, `audio_normalization`, and `aspect_ratio` are applied only
+when provided. The backend builds an effective profile from the clip's
+profile plus the provided values and regenerates just those plan
+sections for the current range — caption sidecars are rewritten or
+removed, zoom pulses recomputed from audio-spike events, pacing and
+framing recomputed — while untouched AI decisions (trim, hook, other
+sections) are preserved exactly. Flipped overrides mark the clip
+pending, queue a re-render, and record `edited` feedback; no-op
+overrides change nothing.
 
 ## 14.5 Editor Planner
 Determines:

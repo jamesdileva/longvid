@@ -1,4 +1,4 @@
-import type { Clip, ClipSelection } from '../types/clip';
+import type { Clip, ClipOverrides, ClipSelection } from '../types/clip';
 import { apiRequest } from './http';
 
 export interface GenerateClipsResult {
@@ -52,6 +52,20 @@ export async function updateClipRange(
   return apiRequest<Clip>(`/clips/${clipId}`, {
     method: 'PATCH',
     body: JSON.stringify({ start_seconds: startSeconds, end_seconds: endSeconds }),
+  });
+}
+
+/** Apply manual overrides (crop/captions/effects/audio); re-renders when flipped. */
+export async function updateClipOverrides(clipId: number, overrides: ClipOverrides): Promise<Clip> {
+  return apiRequest<Clip>(`/clips/${clipId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({
+      captions: overrides.captions,
+      zoom: overrides.zoom,
+      pacing: overrides.pacing,
+      audio_normalization: overrides.audioNormalization,
+      aspect_ratio: overrides.aspectRatio,
+    }),
   });
 }
 

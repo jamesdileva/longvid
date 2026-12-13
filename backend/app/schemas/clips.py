@@ -25,11 +25,18 @@ class ClipGenerateRequest(BaseModel):
 
 
 class ClipUpdate(BaseModel):
-    """Editable clip fields (title plus timeline range, roadmap 17.1)."""
+    """Editable clip fields (title, timeline range, manual overrides)."""
 
     title: str | None = Field(default=None, max_length=255)
     start_seconds: float | None = Field(default=None, ge=0)
     end_seconds: float | None = Field(default=None, ge=0)
+    # Manual overrides (roadmap 17.2): only provided fields change; the
+    # rest of the AI-generated plan is preserved.
+    captions: bool | None = None
+    zoom: bool | None = None
+    pacing: bool | None = None
+    audio_normalization: bool | None = None
+    aspect_ratio: Literal["original", "16:9", "9:16", "1:1"] | None = None
 
 
 class ClipRead(BaseModel):
