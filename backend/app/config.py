@@ -132,6 +132,11 @@ class Settings(BaseSettings):
     hook_min_score: float = 1.0
     hook_keyword_limit: int = 3
 
+    # Personalized ranking (roadmap 15.3): maximum fraction of a candidate's
+    # final score that learned preference can contribute, scaled by the
+    # preference profile's confidence. 0 disables personalization.
+    preference_max_weight: float = 0.35
+
     # Candidate scoring weights (implementation-guide §16).
     scoring_weights: dict[str, float] = {
         "semantic": 0.30,

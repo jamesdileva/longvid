@@ -921,8 +921,19 @@ pure `app/analysis/preferences.py`. Positive samples (accepted candidates
 top categories, top editing profiles (exported + edited clips), accepted
 vs rejected audio-score averages, and captions/zoom shares among exports.
 Patterns are reported only with at least 3 positive samples; `confidence`
-ramps with resolved-sample count (full at 20). Sprint 15.3 will feed this
-profile into candidate scoring.
+ramps with resolved-sample count (full at 20).
+
+## Personalized Ranking (Phase 15.3)
+
+Candidate generation and re-scoring blend the profile into the content
+score: `final = base * (1 - w) + preference * w` with
+`w = confidence * preference_max_weight` (default 0.35,
+`LONGVID_PREFERENCE_MAX_WEIGHT`). The preference score combines duration
+fit to the learned range (0.4), category affinity (0.35), and closeness
+of the candidate's audio signal to the accepted average (0.25),
+renormalized over available components. Without enough feedback the base
+score is returned unchanged, so new projects rank exactly as before.
+Preference failures are best-effort and never sink a scoring run.
 
 ## Exports
 

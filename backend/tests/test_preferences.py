@@ -7,6 +7,7 @@ from pathlib import Path
 from app.analysis.preferences import (
     CandidateSample,
     ClipSample,
+    apply_preferences,
     build_preference_profile,
 )
 from app.database import get_sessionmaker
@@ -100,6 +101,79 @@ class TestBuildPreferenceProfile:
         assert profile["captions_share"] is None
         assert profile["zoom_share"] is None
         assert profile["rejected_audio_score"] is None
+
+
+def blend_profile(**overrides) -> dict:
+    profile = {
+        "enough_data": True,
+        "confidence": 1.0,
+        "duration_range_seconds": [30.0, 45.0],
+        "preferred_categories": [{"category": "reaction", "count": 2, "share": 1.0}],
+        "accepted_audio_score": 0.8,
+    }
+    profile.update(overrides)
+    return profile
+
+
+class TestApplyPreferences:
+    def test_no_profile_or_insufficient_data_leaves_score_unchanged(self) -> None:
+        kwargs = {"duration_seconds": 40.0, "category": "reaction", "audio_score": 0.8}
+        assert apply_preferences(0.8, preferences=None, **kwargs) == 0.8
+        assert apply_preferences(0.8, preferences={}, **kwargs) == 0.8
+        assert apply_preferences(0.8, preferences=blend_profile(enough_data=False), **kwargs) == 0.8
+        assert apply_preferences(0.8, preferences=blend_profile(confidence=0.0), **kwargs) == 0.8
+
+    def test_full_match_at_full_confidence(self) -> None:
+        # Every component is 1.0: 0.8 * 0.65 + 1.0 * 0.35.
+        result = apply_preferences(
+            0.8,
+            duration_seconds=40.0,
+            category="reaction",
+            audio_score=0.8,
+            preferences=blend_profile(),
+        )
+        assert result == 0.87
+
+    def test_duration_outside_range_decays(self) -> None:
+        profile = blend_profile(preferred_categories=[], accepted_audio_score=None)
+        kwargs = {"category": None, "audio_score": 0.0, "preferences": profile}
+        # 90s vs [30,45]: fit 0.5 -> 0.8*0.65 + 0.5*0.35.
+        assert apply_preferences(0.8, duration_seconds=90.0, **kwargs) == 0.695
+        # 15s vs [30,45]: fit 0.5 -> same.
+        assert apply_preferences(0.8, duration_seconds=15.0, **kwargs) == 0.695
+
+    def test_unknown_category_scores_zero_for_that_component(self) -> None:
+        profile = blend_profile(duration_range_seconds=None, accepted_audio_score=None)
+        result = apply_preferences(
+            0.8,
+            duration_seconds=40.0,
+            category="highlight",
+            audio_score=0.0,
+            preferences=profile,
+        )
+        assert result == 0.52  # 0.8 * 0.65 + 0.0 * 0.35
+
+    def test_audio_closeness(self) -> None:
+        profile = blend_profile(duration_range_seconds=None, preferred_categories=[])
+        result = apply_preferences(
+            0.8,
+            duration_seconds=40.0,
+            category=None,
+            audio_score=0.3,  # |0.3 - 0.8| -> closeness 0.5
+            preferences=profile,
+        )
+        assert result == 0.695
+
+    def test_confidence_and_max_weight_scale_the_blend(self) -> None:
+        kwargs = {"duration_seconds": 40.0, "category": "reaction", "audio_score": 0.8}
+        # w = 0.5 * 0.2 = 0.1 -> 0.8*0.9 + 1.0*0.1.
+        assert (
+            apply_preferences(
+                0.8, preferences=blend_profile(confidence=0.5), max_weight=0.2, **kwargs
+            )
+            == 0.82
+        )
+        assert apply_preferences(0.8, preferences=blend_profile(), max_weight=0.0, **kwargs) == 0.8
 
 
 def create_project(client) -> dict:

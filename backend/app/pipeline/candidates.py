@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.analysis import scoring
 from app.analysis.content_profiles import DEFAULT_CONTENT_PROFILE_KEY, get_content_profile
+from app.analysis.preferences import apply_preferences
 from app.analysis.windowing import WindowEvent, build_windows
 from app.config import Settings, get_settings
 from app.models.candidate import ClipCandidate
@@ -26,6 +27,7 @@ from app.providers.llm import (
 )
 from app.services import analysis as analysis_service
 from app.services import candidates as candidate_service
+from app.services import feedback as feedback_service
 from app.services import jobs as job_service
 from app.services import transcripts as transcript_service
 
@@ -132,7 +134,8 @@ def generate_candidates(db: Session, job: ProcessingJob) -> None:
         )
     job_service.update_progress(db, job, 0.7)
 
-    candidates = _score_candidates(selected, duration, settings)
+    preferences = _preferences_for(db, video)
+    candidates = _score_candidates(selected, duration, settings, preferences)
     # Candidate ids change on regeneration; drop stale cached thumbnails.
     candidate_service.clear_candidate_thumbnails(video.project_id, video.id)
     candidate_service.replace_candidates(db, video.id, candidates)
@@ -151,10 +154,19 @@ def rescore_candidates(db: Session, job: ProcessingJob) -> None:
     candidates = candidate_service.list_video_candidates(db, video.id)
     duration = video.duration_seconds or 0.0
     events = analysis_service.list_events(db, video.id)
+    preferences = _preferences_for(db, video)
 
     for index, candidate in enumerate(candidates):
         signals = _signals_for(candidate, duration, events, candidates[:index], settings)
-        candidate.overall_score = scoring.score_candidate(signals, settings.scoring_weights)
+        base_score = scoring.score_candidate(signals, settings.scoring_weights)
+        candidate.overall_score = apply_preferences(
+            base_score,
+            duration_seconds=candidate.end_seconds - candidate.start_seconds,
+            category=candidate.category,
+            audio_score=signals.audio,
+            preferences=preferences,
+            max_weight=settings.preference_max_weight,
+        )
     db.commit()
     job_service.complete_job(db, job)
 
@@ -214,7 +226,20 @@ def _coverage(window, duration: float) -> float:
     return min((window.end_seconds - window.start_seconds) / duration, 1.0)
 
 
-def _score_candidates(selected, duration, settings) -> list[ClipCandidate]:
+def _preferences_for(db: Session, video) -> dict | None:
+    """The project's learned preferences, best-effort (roadmap 15.3).
+
+    A preference failure must never sink candidate generation — scoring
+    simply proceeds without personalization.
+    """
+    try:
+        return feedback_service.get_project_preferences(db, video.project_id)
+    except Exception:  # personalization is an enhancement, not a requirement
+        logger.warning("Preference profile unavailable for video %s", video.id, exc_info=True)
+        return None
+
+
+def _score_candidates(selected, duration, settings, preferences=None) -> list[ClipCandidate]:
     """Score each candidate; novelty downweights overlap with earlier picks."""
     candidates: list[ClipCandidate] = []
     for start, end, info in selected:
@@ -239,7 +264,15 @@ def _score_candidates(selected, duration, settings) -> list[ClipCandidate]:
             ),
             novelty=_novelty(start, end, [c for c in candidates]),
         )
-        overall = scoring.score_candidate(signals, settings.scoring_weights)
+        base_score = scoring.score_candidate(signals, settings.scoring_weights)
+        overall = apply_preferences(
+            base_score,
+            duration_seconds=end - start,
+            category=info["category"],
+            audio_score=signals.audio,
+            preferences=preferences,
+            max_weight=settings.preference_max_weight,
+        )
         candidates.append(
             ClipCandidate(
                 video_id=info["video_id"],
