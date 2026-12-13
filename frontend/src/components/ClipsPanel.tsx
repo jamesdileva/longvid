@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import ClipTimeline from './ClipTimeline';
 import ManualOverridePanel from './ManualOverridePanel';
+import ReeditPanel from './ReeditPanel';
 import {
   deleteClip,
   generateClips,
   listProjectClips,
+  reeditClip,
   updateClipOverrides,
   updateClipRange,
 } from '../services/clips';
@@ -182,6 +184,15 @@ export default function ClipsPanel({ projectId, videos, onJobsChanged }: ClipsPa
     onJobsChanged?.(updated.video_id);
   }
 
+  async function handleReedit(clipId: number, request: string): Promise<string[]> {
+    const result = await reeditClip(clipId, request);
+    setClips((current) =>
+      current.map((clip) => (clip.id === result.clip.id ? result.clip : clip)),
+    );
+    if (result.changed) onJobsChanged?.(result.clip.video_id);
+    return result.applied;
+  }
+
   async function handleExport(clip: Clip) {
     setExportingClipId(clip.id);
     setError(null);
@@ -354,6 +365,9 @@ export default function ClipsPanel({ projectId, videos, onJobsChanged }: ClipsPa
               )}
               {clip.status !== 'generating' && (
                 <ManualOverridePanel clip={clip} onSave={handleSaveOverrides} />
+              )}
+              {clip.status !== 'generating' && (
+                <ReeditPanel clipId={clip.id} onReedit={handleReedit} />
               )}
               {clip.status === 'failed' && clip.error && (
                 <p className="error-note" role="alert">

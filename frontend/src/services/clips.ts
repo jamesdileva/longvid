@@ -69,6 +69,21 @@ export async function updateClipOverrides(clipId: number, overrides: ClipOverrid
   });
 }
 
+export interface ReeditResult {
+  clip: Clip;
+  matched: string[];
+  applied: string[];
+  changed: boolean;
+}
+
+/** Apply a free-text AI re-edit request; re-renders when anything flipped. */
+export async function reeditClip(clipId: number, request: string): Promise<ReeditResult> {
+  return apiRequest<ReeditResult>(`/clips/${clipId}/re-edit`, {
+    method: 'POST',
+    body: JSON.stringify({ request }),
+  });
+}
+
 export async function deleteClip(clipId: number): Promise<void> {
   await apiRequest<void>(`/clips/${clipId}`, { method: 'DELETE' });
 }

@@ -199,6 +199,32 @@ describe('ClipsPanel', () => {
     expect(onJobsChanged).toHaveBeenCalledWith(7);
   });
 
+  it('applies an AI re-edit request and shows the pending clip', async () => {
+    vi.spyOn(clipsService, 'listProjectClips').mockResolvedValue([clip()]);
+    const reeditSpy = vi.spyOn(clipsService, 'reeditClip').mockResolvedValue({
+      clip: clip({ status: 'pending' }),
+      matched: ['faster pacing'],
+      applied: ['faster pacing'],
+      changed: true,
+    });
+    const onJobsChanged = vi.fn();
+
+    render(<ClipsPanel projectId="p" videos={VIDEOS} onJobsChanged={onJobsChanged} />);
+
+    await waitFor(() => expect(screen.getByTestId('reedit-panel')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Re-edit request'), {
+      target: { value: 'make it faster' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply re-edit' }));
+
+    await waitFor(() => {
+      expect(reeditSpy).toHaveBeenCalledWith(1, 'make it faster');
+    });
+    expect(await screen.findByText('Applied: faster pacing')).toBeInTheDocument();
+    expect(screen.getByTestId('clip-status')).toHaveTextContent('pending');
+    expect(onJobsChanged).toHaveBeenCalledWith(7);
+  });
+
   it('shows the empty state before generation', async () => {
     vi.spyOn(clipsService, 'listProjectClips').mockResolvedValue([]);
 

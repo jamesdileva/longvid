@@ -18,6 +18,7 @@ from app.editing import (
     Framing,
     HookPlan,
     PacingDecision,
+    ReeditSuggestion,
     UnknownProfileError,
     ZoomPlan,
     audio_processing,
@@ -565,6 +566,212 @@ def update_clip(
     return clip
 
 
+def reedit_clip(
+    db: Session, clip: Clip, suggestion: ReeditSuggestion
+) -> tuple[Clip, list[str], bool]:
+    """Apply a parsed AI re-edit suggestion to a clip (roadmap 17.3).
+
+    Builds an effective profile (requested profile + field overrides),
+    optionally tightens the range, and regenerates the treatment sections
+    for the resulting range. Trim/hook decisions survive when the range
+    is untouched. Returns (clip, applied labels, changed). A flipped
+    result is marked pending (caller queues the re-render) and recorded
+    as ``edited`` feedback.
+    """
+    video = clip.video
+    if video is None:
+        return clip, [], False
+    settings = get_settings()
+    try:
+        base_profile = get_profile(suggestion.profile_key or clip.editing_profile)
+    except UnknownProfileError:
+        base_profile = get_profile(DEFAULT_PROFILE_KEY)
+    changes: dict = {}
+    if suggestion.aspect_ratio is not None:
+        changes["aspect_ratio"] = suggestion.aspect_ratio
+    if suggestion.captions is not None:
+        changes["captions"] = suggestion.captions
+    if suggestion.zoom is not None:
+        changes["zoom"] = suggestion.zoom
+    if suggestion.audio_normalization is not None:
+        changes["audio_normalization"] = suggestion.audio_normalization
+    if suggestion.pacing_style is not None:
+        changes["pacing"] = suggestion.pacing_style
+    effective = replace(base_profile, **changes)
+
+    old_plan = clip.editing_plan or {}
+    before = (
+        clip.editing_profile,
+        clip.start_seconds,
+        clip.end_seconds,
+        old_plan.get("aspect_ratio"),
+        bool(old_plan.get("captions")),
+        bool(old_plan.get("zoom")),
+        bool(old_plan.get("audio_normalization")),
+        "pacing" in old_plan,
+        "zoom_pulses" in old_plan,
+        "audio" in old_plan,
+    )
+
+    new_start, new_end = clip.start_seconds, clip.end_seconds
+    duration = new_end - new_start
+    delta = min(max(2.0, 0.2 * duration), duration / 2) if duration > 0 else 0.0
+    if suggestion.trim_start:
+        new_start = new_start + delta
+    if suggestion.trim_end:
+        new_end = new_end - delta
+    range_changed = (new_start, new_end) != (clip.start_seconds, clip.end_seconds)
+    if range_changed:
+        new_start, new_end = _clamp_range(clip, new_start, new_end)
+        if effective.max_duration_seconds is not None and new_end - new_start > (
+            effective.max_duration_seconds
+        ):
+            new_end = new_start + effective.max_duration_seconds
+            if video.duration_seconds:
+                new_end = min(new_end, video.duration_seconds)
+        if new_end <= new_start:
+            return clip, [], False
+        clip.start_seconds = new_start
+        clip.end_seconds = new_end
+        clip.duration_seconds = round(new_end - new_start, 3)
+
+    plan = build_editing_plan(
+        effective,
+        source=f"source/{video.relative_path}",
+        start_seconds=clip.start_seconds,
+        end_seconds=clip.end_seconds,
+    )
+    if not range_changed:
+        for key in ("trim", "hook"):
+            if key in old_plan:
+                plan[key] = old_plan[key]
+
+    framing_obj = _framing_for_clip(
+        effective, video, settings, start=clip.start_seconds, end=clip.end_seconds
+    )
+    if framing_obj is not None:
+        plan["framing"] = framing_obj.to_dict()
+
+    if effective.audio_normalization:
+        audio = audio_processing(
+            effective,
+            loudness_target_lufs=settings.audio_loudness_target_lufs,
+            true_peak_db=settings.audio_true_peak_db,
+            loudness_range=settings.audio_loudness_range,
+            gate_threshold_db=settings.audio_gate_threshold_db,
+        )
+        if audio is not None:
+            plan["audio"] = audio.to_dict()
+
+    if effective.captions and settings.captions_enabled:
+        _regenerate_captions(db, clip, effective, plan)
+    elif not effective.captions:
+        plan["captions"] = False
+        _unlink_captions(clip)
+
+    if effective.zoom:
+        pulses = _zoom_for_clip(
+            effective,
+            video,
+            framing_obj,
+            settings,
+            start=clip.start_seconds,
+            end=clip.end_seconds,
+            emphasis_times=_emphasis_times(db, video.id),
+        )
+        if pulses is not None:
+            plan["zoom_pulses"] = pulses.to_dict()
+
+    if settings.pacing_enabled and effective.pacing != "relaxed":
+        plan_start, plan_end = clamp_duration(effective, clip.start_seconds, clip.end_seconds)
+        decision = pacing_plan(
+            effective,
+            start_seconds=plan_start,
+            end_seconds=plan_end,
+            segments=_transcript_segments(db, video.id),
+            silences=_silence_runs(db, video.id),
+            scene_times=_scene_times(db, video.id),
+            max_removed_ratio=settings.pacing_max_removed_ratio,
+        )
+        if decision is not None:
+            plan["pacing"] = decision.to_dict()
+
+    after = (
+        effective.key,
+        clip.start_seconds,
+        clip.end_seconds,
+        plan.get("aspect_ratio"),
+        bool(plan.get("captions")),
+        bool(plan.get("zoom")),
+        bool(plan.get("audio_normalization")),
+        "pacing" in plan,
+        "zoom_pulses" in plan,
+        "audio" in plan,
+    )
+    if after == before:
+        return clip, [], False
+
+    clip.editing_profile = effective.key
+    clip.editing_plan = plan
+    clip.status = ClipStatus.PENDING
+    clip.error = None
+    db.commit()
+    db.refresh(clip)
+    feedback_service.record_feedback(
+        db,
+        kind=FeedbackKind.EDITED,
+        project_id=video.project_id,
+        video_id=video.id,
+        clip_id=clip.id,
+    )
+    db.refresh(clip)
+    return clip, list(suggestion.matched), True
+
+
+def _regenerate_captions(db: Session, clip: Clip, effective: EditingProfile, plan: dict) -> None:
+    """(Re)build caption sidecar files for a clip's range into ``plan`` (17.2/17.3).
+
+    Shared by manual overrides and AI re-edit. With no cues in range the
+    plan simply records captions off.
+    """
+    video = clip.video
+    if video is None:
+        return
+    settings = get_settings()
+    segments = _transcript_segments(db, video.id)
+    cues = split_cues(
+        cues_for_range(segments, start=clip.start_seconds, end=clip.end_seconds),
+        max_words=settings.caption_max_words,
+    )
+    if not cues:
+        plan["captions"] = False
+        plan.pop("caption_cue_count", None)
+        plan.pop("caption_emphasis", None)
+        return
+    emphases: dict[int, list[str]] = {}
+    if settings.caption_emphasis_enabled:
+        for index, cue in enumerate(cues):
+            words = detect_emphasis(cue.text, limit=settings.caption_emphasis_limit)
+            if words:
+                emphases[index] = words
+    write_caption_files(
+        video.project_id,
+        clip.id,
+        srt=build_srt(cues),
+        ass=build_ass(cues, style_for_profile(effective), emphases=emphases or None),
+    )
+    plan["captions"] = True
+    plan["caption_cue_count"] = len(cues)
+    if emphases:
+        plan["caption_emphasis"] = {
+            "style": style_for_profile(effective).name,
+            "word_count": sum(len(words) for words in emphases.values()),
+            "words": _unique_words(emphases),
+        }
+    else:
+        plan.pop("caption_emphasis", None)
+
+
 def _apply_overrides_to_plan(
     db: Session,
     clip: Clip,
@@ -643,38 +850,7 @@ def _apply_overrides_to_plan(
 
     if captions is not None:
         if captions and settings.captions_enabled:
-            segments = _transcript_segments(db, video.id)
-            cues = split_cues(
-                cues_for_range(segments, start=start, end=end),
-                max_words=settings.caption_max_words,
-            )
-            if cues:
-                emphases: dict[int, list[str]] = {}
-                if settings.caption_emphasis_enabled:
-                    for index, cue in enumerate(cues):
-                        words = detect_emphasis(cue.text, limit=settings.caption_emphasis_limit)
-                        if words:
-                            emphases[index] = words
-                write_caption_files(
-                    video.project_id,
-                    clip.id,
-                    srt=build_srt(cues),
-                    ass=build_ass(cues, style_for_profile(effective), emphases=emphases or None),
-                )
-                plan["captions"] = True
-                plan["caption_cue_count"] = len(cues)
-                if emphases:
-                    plan["caption_emphasis"] = {
-                        "style": style_for_profile(effective).name,
-                        "word_count": sum(len(words) for words in emphases.values()),
-                        "words": _unique_words(emphases),
-                    }
-                else:
-                    plan.pop("caption_emphasis", None)
-            else:
-                plan["captions"] = False
-                plan.pop("caption_cue_count", None)
-                plan.pop("caption_emphasis", None)
+            _regenerate_captions(db, clip, effective, plan)
         else:
             plan["captions"] = False
             plan.pop("caption_cue_count", None)

@@ -758,6 +758,21 @@ a {
   font-size: 13px;
 }
 
+.reedit-panel {
+  margin-top: 10px;
+  max-width: 640px;
+}
+
+.reedit-form {
+  display: flex;
+  gap: 8px;
+}
+
+.reedit-form input {
+  flex: 1;
+  min-width: 200px;
+}
+
 .status-pill.pending {
   background: rgba(148, 163, 184, 0.15);
   color: var(--muted);

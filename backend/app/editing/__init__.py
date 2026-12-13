@@ -37,6 +37,7 @@ from app.editing.profiles import (
     get_profile,
     list_profiles,
 )
+from app.editing.reedit import ReeditSuggestion, parse_reedit_request
 from app.editing.reframing import DynamicFraming, dynamic_framing
 from app.editing.trimming import TrimResult, trim_clip_range
 from app.editing.zoom import ZoomPlan, ZoomPulse, zoom_plan
@@ -58,6 +59,7 @@ __all__ = [
     "Framing",
     "HookPlan",
     "PacingDecision",
+    "ReeditSuggestion",
     "TrimResult",
     "UnknownExportPresetError",
     "UnknownProfileError",
@@ -76,6 +78,7 @@ __all__ = [
     "list_export_presets",
     "list_profiles",
     "pacing_plan",
+    "parse_reedit_request",
     "select_hook",
     "split_cues",
     "style_for_profile",

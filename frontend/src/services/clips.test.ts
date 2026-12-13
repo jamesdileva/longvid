@@ -4,6 +4,7 @@ import {
   generateClips,
   listProjectClips,
   listVideoClips,
+  reeditClip,
   updateClip,
   updateClipOverrides,
   updateClipRange,
@@ -140,6 +141,27 @@ describe('clips service', () => {
       audio_normalization: true,
       aspect_ratio: '9:16',
     });
+  });
+
+  it('reeditClip posts the free-text request', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({
+        clip: { ...CLIP, status: 'pending' },
+        matched: ['faster pacing'],
+        applied: ['faster pacing'],
+        changed: true,
+      }),
+    });
+
+    const result = await reeditClip(1, 'make it faster');
+
+    expect(result.applied).toEqual(['faster pacing']);
+    expect(result.changed).toBe(true);
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${BASE}/clips/1/re-edit`);
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(init.body)).toEqual({ request: 'make it faster' });
   });
 
   it('deleteClip issues a DELETE', async () => {

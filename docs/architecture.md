@@ -586,6 +586,22 @@ sections) are preserved exactly. Flipped overrides mark the clip
 pending, queue a re-render, and record `edited` feedback; no-op
 overrides change nothing.
 
+## 14.4.6 AI Re-edit (Phase 17.3)
+
+`POST /clips/{id}/re-edit` accepts a free-text request ("make it faster",
+"remove the dead space", "more TikTok-style", "shorten the setup"). The
+pure parser in `app/editing/reedit.py` maps it deterministically to a
+structured suggestion (profile switch, aspect, captions/zoom/audio
+toggles, pacing style, start/end tightening); the service builds an
+effective profile from it, optionally tightens the range by a bounded
+fraction, and regenerates the treatment sections for the result —
+preserving trim/hook when the range is untouched. Flipped results are
+marked pending, re-rendered, recorded as `edited` feedback, and reported
+back with the matched/applied labels; unrecognized requests are rejected
+with examples. Deterministic-by-design: no network call is needed to
+re-edit, and the same suggestion shape is where an LLM parser would plug
+in later.
+
 ## 14.5 Editor Planner
 Determines:
 

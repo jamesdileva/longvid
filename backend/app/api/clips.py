@@ -9,10 +9,10 @@ from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.editing import UnknownProfileError, get_profile
+from app.editing import UnknownProfileError, get_profile, parse_reedit_request
 from app.models.candidate import CandidateStatus, ClipCandidate
 from app.models.processing import JobType
-from app.schemas import ClipGenerateRequest, ClipRead, ClipUpdate
+from app.schemas import ClipGenerateRequest, ClipRead, ClipReeditRequest, ClipUpdate
 from app.services import candidates as candidate_service
 from app.services import clips as clip_service
 from app.services import jobs as job_service
@@ -129,6 +129,40 @@ def update_clip(clip_id: int, payload: ClipUpdate, db: DbSession) -> ClipRead:
         job = job_service.create_job(db, clip.video_id, JobType.GENERATE_CLIP)
         get_queue().submit(job.id)
     return ClipRead.model_validate(clip)
+
+
+@router.post("/clips/{clip_id}/re-edit", response_model=dict)
+def reedit_clip(clip_id: int, payload: ClipReeditRequest, db: DbSession) -> dict:
+    """Apply a free-text AI re-edit request to a clip (roadmap 17.3).
+
+    The request is parsed deterministically into structured changes; the
+    editing plan is regenerated and, when anything flipped, a re-render
+    is queued. Unrecognized requests are rejected with examples.
+    """
+    clip = clip_service.get_clip(db, clip_id)
+    if clip is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Clip not found")
+    suggestion = parse_reedit_request(payload.request)
+    if not suggestion.has_intent:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "Couldn't understand that re-edit. Try e.g. 'make it faster', "
+            "'remove the dead space', 'more TikTok-style', 'add captions', "
+            "or 'shorten the setup'.",
+        )
+    try:
+        updated, applied, changed = clip_service.reedit_clip(db, clip, suggestion)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+    if changed and not job_service.active_job_exists(db, updated.video_id, JobType.GENERATE_CLIP):
+        job = job_service.create_job(db, updated.video_id, JobType.GENERATE_CLIP)
+        get_queue().submit(job.id)
+    return {
+        "clip": ClipRead.model_validate(updated).model_dump(mode="json"),
+        "matched": list(suggestion.matched),
+        "applied": applied,
+        "changed": changed,
+    }
 
 
 @router.delete("/clips/{clip_id}", status_code=status.HTTP_204_NO_CONTENT)

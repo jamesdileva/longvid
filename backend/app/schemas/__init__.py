@@ -2,7 +2,7 @@
 
 from app.schemas.analysis import EventRead, SceneRead
 from app.schemas.candidates import CandidateRead, CandidateStatusUpdate
-from app.schemas.clips import ClipGenerateRequest, ClipRead, ClipUpdate
+from app.schemas.clips import ClipGenerateRequest, ClipRead, ClipReeditRequest, ClipUpdate
 from app.schemas.content_profiles import ContentProfileRead
 from app.schemas.editing import EditingProfileRead
 from app.schemas.exports import ExportCreate, ExportPresetRead, ExportRead
@@ -34,6 +34,7 @@ __all__ = [
     "CategoryPreferenceRead",
     "ClipGenerateRequest",
     "ClipRead",
+    "ClipReeditRequest",
     "ClipUpdate",
     "ContentProfileRead",
     "EditingProfileRead",

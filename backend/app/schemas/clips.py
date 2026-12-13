@@ -24,6 +24,12 @@ class ClipGenerateRequest(BaseModel):
     editing_profile: str = Field(default="clean", min_length=1, max_length=32)
 
 
+class ClipReeditRequest(BaseModel):
+    """Free-text AI re-edit request (roadmap 17.3)."""
+
+    request: str = Field(min_length=1, max_length=500)
+
+
 class ClipUpdate(BaseModel):
     """Editable clip fields (title, timeline range, manual overrides)."""
 
