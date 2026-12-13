@@ -1,4 +1,4 @@
-import type { Project, ProjectCreate, ProjectUpdate } from '../types/project';
+import type { AutoClipsApplyResult, Project, ProjectCreate, ProjectUpdate } from '../types/project';
 import { apiRequest } from './http';
 
 /** Every project, newest first. */
@@ -22,6 +22,13 @@ export async function updateProject(id: string, payload: ProjectUpdate): Promise
   return apiRequest<Project>(`/projects/${id}`, {
     method: 'PATCH',
     body: JSON.stringify(payload),
+  });
+}
+
+/** Apply the project's automatic top-clip config to videos with candidates. */
+export async function applyAutoClips(id: string): Promise<AutoClipsApplyResult> {
+  return apiRequest<AutoClipsApplyResult>(`/projects/${id}/auto-clips/apply`, {
+    method: 'POST',
   });
 }
 

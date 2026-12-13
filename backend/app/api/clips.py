@@ -8,27 +8,15 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from app.config import get_settings
 from app.database import get_db
-from app.editing import (
-    UnknownProfileError,
-    clamp_duration,
-    cues_for_range,
-    get_profile,
-    pacing_plan,
-    select_hook,
-    split_cues,
-    trim_clip_range,
-)
+from app.editing import UnknownProfileError, get_profile
 from app.models.candidate import CandidateStatus, ClipCandidate
 from app.models.processing import JobType
 from app.schemas import ClipGenerateRequest, ClipRead, ClipUpdate
-from app.services import analysis as analysis_service
 from app.services import candidates as candidate_service
 from app.services import clips as clip_service
 from app.services import jobs as job_service
 from app.services import projects as project_service
-from app.services import transcripts as transcript_service
 from app.services import videos as video_service
 from app.services.workspace import WorkspaceError, asset_path
 from app.workers.queue import get_queue
@@ -64,122 +52,17 @@ def generate_clips(video_id: int, payload: ClipGenerateRequest, db: DbSession) -
     except UnknownProfileError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
 
-    trim_kwargs = _trim_context(db, video)
-    scene_times = _scene_times(db, video.id)
-    emphasis_times = _emphasis_times(db, video.id)
-    pacing_enabled = get_settings().pacing_enabled
     existing = clip_service.existing_candidate_ids(db, video_id)
     selected = _select_candidates(candidates, payload, existing)
     if not selected:
         raise HTTPException(status.HTTP_409_CONFLICT, "No new candidates to clip")
 
-    caption_cues_enabled = profile.captions and get_settings().captions_enabled
-    settings = get_settings()
-    for candidate in selected:
-        trimmed = trim_clip_range(
-            candidate.start_seconds,
-            candidate.end_seconds,
-            **trim_kwargs,
-        )
-        hook = None
-        clip_start = trimmed.start_seconds
-        if settings.hook_enabled:
-            hook = select_hook(
-                profile,
-                segments=trim_kwargs["segments"],
-                start_seconds=trimmed.start_seconds,
-                end_seconds=trimmed.end_seconds,
-                emphasis_times=emphasis_times,
-                min_opening_seconds=settings.hook_min_opening_seconds,
-                min_remaining_seconds=settings.hook_min_remaining_seconds,
-                min_score=settings.hook_min_score,
-                keyword_limit=settings.hook_keyword_limit,
-            )
-            if hook is not None and hook.applied:
-                clip_start = hook.hook_start_seconds
-        captions = None
-        if caption_cues_enabled:
-            captions = cues_for_range(
-                trim_kwargs["segments"],
-                start=clip_start,
-                end=trimmed.end_seconds,
-            )
-            captions = split_cues(captions, max_words=settings.caption_max_words)
-        pacing = None
-        if pacing_enabled:
-            plan_start, plan_end = clamp_duration(profile, clip_start, trimmed.end_seconds)
-            pacing = pacing_plan(
-                profile,
-                start_seconds=plan_start,
-                end_seconds=plan_end,
-                segments=trim_kwargs["segments"],
-                silences=trim_kwargs["silences"],
-                scene_times=scene_times,
-                max_removed_ratio=settings.pacing_max_removed_ratio,
-            )
-        clip_service.create_clip(
-            db,
-            video_id,
-            start_seconds=clip_start,
-            end_seconds=trimmed.end_seconds,
-            title=_title_for(candidate),
-            candidate_id=candidate.id,
-            profile=profile,
-            trim=trimmed.trim,
-            caption_cues=captions,
-            pacing=pacing,
-            hook=hook,
-            emphasis_times=emphasis_times,
-        )
+    clip_service.create_clips_for_candidates(db, video, selected, profile)
     db.commit()
 
     job = job_service.create_job(db, video_id, JobType.GENERATE_CLIP)
     get_queue().submit(job.id)
     return {"job_id": job.id, "status": job.status.value, "clip_count": len(selected)}
-
-
-def _trim_context(db: DbSession, video) -> dict:
-    """Reusable keyword arguments for trim_clip_range, per video."""
-    settings = get_settings()
-    return {
-        "segments": _transcript_segments(db, video.id),
-        "silences": _silence_runs(db, video.id),
-        "duration": video.duration_seconds or 0.0,
-        "sentence_tolerance": settings.trim_sentence_tolerance_seconds,
-        "pre_roll": settings.trim_pre_roll_seconds,
-        "post_roll": settings.trim_post_roll_seconds,
-    }
-
-
-def _transcript_segments(db: DbSession, video_id: int) -> list[tuple[float, float, str]]:
-    transcript = transcript_service.get_transcript_for_video(db, video_id)
-    if transcript is None:
-        return []
-    return [
-        (segment.start_seconds, segment.end_seconds, segment.text)
-        for segment in transcript.segments
-    ]
-
-
-def _silence_runs(db: DbSession, video_id: int) -> list[tuple[float, float]]:
-    return [
-        (event.start_seconds, event.end_seconds)
-        for event in analysis_service.list_events(db, video_id)
-        if event.type == "silence"
-    ]
-
-
-def _scene_times(db: DbSession, video_id: int) -> list[float]:
-    return [scene.start_seconds for scene in analysis_service.list_scenes(db, video_id)]
-
-
-def _emphasis_times(db: DbSession, video_id: int) -> list[float]:
-    """Emphasis moments for dynamic zoom (roadmap 12.2): audio-spike times."""
-    return [
-        event.start_seconds
-        for event in analysis_service.list_events(db, video_id)
-        if event.type == "audio_spike"
-    ]
 
 
 @router.get("/videos/{video_id}/clips", response_model=list[ClipRead])
@@ -280,11 +163,3 @@ def _select_candidates(
     else:
         chosen = candidates[: SELECTION_SIZES[payload.selection]]
     return [candidate for candidate in chosen if candidate.id not in existing]
-
-
-def _title_for(candidate: ClipCandidate) -> str:
-    reason = (candidate.reason or "").strip()
-    if reason:
-        return reason[:255]
-    category = candidate.category or "Highlight"
-    return f"{category} at {candidate.start_seconds:.0f}s"[:255]

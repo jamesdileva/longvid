@@ -7,11 +7,16 @@ analysis stage as soon as the current one completes.
 
 from __future__ import annotations
 
+import logging
+
 from sqlalchemy.orm import Session
 
 from app.models.processing import JobStatus, JobType, ProcessingJob
 from app.models.video import Video
+from app.services import clips as clip_service
 from app.services import jobs as job_service
+
+logger = logging.getLogger("longvid.automation")
 
 # Stages run sequentially because each one consumes the previous one's output.
 AUTO_CHAIN: dict[JobType, JobType] = {
@@ -42,6 +47,28 @@ def advance_auto_chain(db: Session, job_id: int) -> ProcessingJob | None:
     if next_type is None:
         return None
     return _enqueue(db, video.id, next_type)
+
+
+def maybe_create_auto_clips(db: Session, job_id: int) -> None:
+    """After candidate generation, apply the project's auto-clip config (14.2).
+
+    Runs for every completed ``generate_candidates`` job whose project has
+    automatic top clips enabled — watcher imports and manual runs alike.
+    A failure here must not fail the (already completed) candidates job.
+    """
+    job = job_service.get_job(db, job_id)
+    if job is None or job.type != JobType.GENERATE_CANDIDATES:
+        return
+    if job.status != JobStatus.COMPLETED:
+        return
+    video = job.video
+    if video is None or video.project is None or not video.project.auto_clips_enabled:
+        return
+    try:
+        clip_service.create_auto_clips(db, video)
+    except Exception:  # auto clips are best-effort; never fail the candidates job
+        logger.exception("Auto-clip creation failed for video %s", video.id)
+        db.rollback()
 
 
 def _enqueue(db: Session, video_id: int, job_type: JobType) -> ProcessingJob | None:

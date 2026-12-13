@@ -47,11 +47,13 @@ def run_job(job_id: int) -> None:
         handler(db, job)
         logger.info("Job %s completed", job.id)
         # Watcher-imported videos continue through the analysis chain without
-        # user input; manually started jobs stop here.
+        # user input; manually started jobs stop here. Projects with automatic
+        # top clips (14.2) also turn fresh candidates into rendered clips.
         if epoch == _epoch:
-            from app.workers.automation import advance_auto_chain
+            from app.workers.automation import advance_auto_chain, maybe_create_auto_clips
 
             advance_auto_chain(db, job_id)
+            maybe_create_auto_clips(db, job_id)
     except job_service.JobCancelledError:
         logger.info("Job %s cancelled by user", job_id)
     except Exception as exc:  # worker failures must never kill the process

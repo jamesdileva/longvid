@@ -4,7 +4,7 @@ import enum
 from datetime import datetime
 from typing import TYPE_CHECKING
 
-from sqlalchemy import Enum, String, Text
+from sqlalchemy import Boolean, Enum, Float, Integer, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database import Base
@@ -37,6 +37,16 @@ class Project(Base):
         nullable=False,
     )
     workspace_path: Mapped[str] = mapped_column(String(255), nullable=False)
+    # Automatic top clips (roadmap 14.2): when candidate generation completes
+    # for a video in this project, the best `auto_clip_count` candidates that
+    # fit the duration cap are turned into rendered clips automatically.
+    # `shorts` is the roadmap default (9:16, captioned, <=60s).
+    auto_clips_enabled: Mapped[bool] = mapped_column(Boolean, default=False, nullable=False)
+    auto_clip_count: Mapped[int] = mapped_column(Integer, default=5, nullable=False)
+    auto_clip_max_duration_seconds: Mapped[float | None] = mapped_column(
+        Float, default=60.0, nullable=True
+    )
+    auto_clip_profile: Mapped[str] = mapped_column(String(32), default="shorts", nullable=False)
     created_at: Mapped[datetime] = mapped_column(default=utcnow, nullable=False)
     updated_at: Mapped[datetime] = mapped_column(default=utcnow, onupdate=utcnow, nullable=False)
 

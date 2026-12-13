@@ -734,3 +734,23 @@ a {
   color: var(--muted);
   font-size: 13px;
 }
+
+.auto-clips-form {
+  align-items: end;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.auto-clips-form label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.auto-clips-toggle {
+  align-items: center;
+  display: flex !important;
+  gap: 8px;
+  padding-bottom: 8px;
+}

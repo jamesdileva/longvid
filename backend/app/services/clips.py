@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import logging
+from dataclasses import replace
 from pathlib import Path
 
 from sqlalchemy import select
@@ -16,23 +18,39 @@ from app.editing import (
     Framing,
     HookPlan,
     PacingDecision,
+    UnknownProfileError,
     ZoomPlan,
     audio_processing,
     build_ass,
     build_editing_plan,
     build_srt,
+    clamp_duration,
+    cues_for_range,
     dynamic_framing,
     framing_plan,
     get_profile,
+    pacing_plan,
+    select_hook,
+    split_cues,
     style_for_profile,
+    trim_clip_range,
     zoom_plan,
 )
 from app.editing.caption_emphasis import detect_emphasis
+from app.models.candidate import ClipCandidate
 from app.models.clip import Clip, ClipStatus
+from app.models.processing import JobType
+from app.models.project import Project
 from app.models.video import Video
 from app.providers.vision import SubjectTrack
+from app.services import analysis as analysis_service
+from app.services import candidates as candidate_service
 from app.services import exports as export_service
+from app.services import jobs as job_service
+from app.services import transcripts as transcript_service
 from app.services.workspace import WorkspaceError, asset_path, ensure_subdir
+
+logger = logging.getLogger("longvid.clips")
 
 RENDERABLE_STATUSES = (ClipStatus.PENDING, ClipStatus.FAILED)
 CAPTION_FORMATS = ("srt", "ass")
@@ -134,6 +152,230 @@ def create_clip(
             ),
         )
     return clip
+
+
+def create_clips_for_candidates(
+    db: Session,
+    video: Video,
+    candidates: list[ClipCandidate],
+    profile: EditingProfile,
+    *,
+    max_duration_seconds: float | None = None,
+) -> list[Clip]:
+    """Create unrendered clips for already-selected candidates.
+
+    Shared by the manual generate-clips API and automatic top clips
+    (roadmap 14.2). Each candidate is trimmed to natural boundaries, given
+    hook/pacing/caption treatment per settings, and recorded with a
+    deterministic editing plan. The caller commits and queues rendering.
+    """
+    effective = _effective_profile(profile, max_duration_seconds)
+    settings = get_settings()
+    trim_kwargs = _trim_context(db, video)
+    scene_times = _scene_times(db, video.id)
+    emphasis_times = _emphasis_times(db, video.id)
+    caption_cues_enabled = effective.captions and settings.captions_enabled
+
+    created: list[Clip] = []
+    for candidate in candidates:
+        trimmed = trim_clip_range(
+            candidate.start_seconds,
+            candidate.end_seconds,
+            **trim_kwargs,
+        )
+        hook = None
+        clip_start = trimmed.start_seconds
+        if settings.hook_enabled:
+            hook = select_hook(
+                effective,
+                segments=trim_kwargs["segments"],
+                start_seconds=trimmed.start_seconds,
+                end_seconds=trimmed.end_seconds,
+                emphasis_times=emphasis_times,
+                min_opening_seconds=settings.hook_min_opening_seconds,
+                min_remaining_seconds=settings.hook_min_remaining_seconds,
+                min_score=settings.hook_min_score,
+                keyword_limit=settings.hook_keyword_limit,
+            )
+            if hook is not None and hook.applied:
+                clip_start = hook.hook_start_seconds
+        captions = None
+        if caption_cues_enabled:
+            captions = cues_for_range(
+                trim_kwargs["segments"],
+                start=clip_start,
+                end=trimmed.end_seconds,
+            )
+            captions = split_cues(captions, max_words=settings.caption_max_words)
+        pacing = None
+        if settings.pacing_enabled:
+            plan_start, plan_end = clamp_duration(effective, clip_start, trimmed.end_seconds)
+            pacing = pacing_plan(
+                effective,
+                start_seconds=plan_start,
+                end_seconds=plan_end,
+                segments=trim_kwargs["segments"],
+                silences=trim_kwargs["silences"],
+                scene_times=scene_times,
+                max_removed_ratio=settings.pacing_max_removed_ratio,
+            )
+        created.append(
+            create_clip(
+                db,
+                video.id,
+                start_seconds=clip_start,
+                end_seconds=trimmed.end_seconds,
+                title=_title_for(candidate),
+                candidate_id=candidate.id,
+                profile=effective,
+                trim=trimmed.trim,
+                caption_cues=captions,
+                pacing=pacing,
+                hook=hook,
+                emphasis_times=emphasis_times,
+            )
+        )
+    return created
+
+
+def _effective_profile(
+    profile: EditingProfile, max_duration_seconds: float | None
+) -> EditingProfile:
+    """Tighten a profile's duration cap with an additional project cap."""
+    caps = [cap for cap in (profile.max_duration_seconds, max_duration_seconds) if cap is not None]
+    if not caps:
+        return profile
+    return replace(profile, max_duration_seconds=min(caps))
+
+
+def select_auto_clip_candidates(db: Session, video: Video, project: Project) -> list[ClipCandidate]:
+    """Top-N ranked candidates fitting the project auto-clip config.
+
+    Selection walks the score-ranked list and keeps the first
+    ``auto_clip_count`` candidates that are not already clipped and whose
+    raw duration fits the effective cap (the stricter of the profile cap
+    and ``auto_clip_max_duration_seconds``).
+    """
+    try:
+        profile = get_profile(project.auto_clip_profile)
+    except UnknownProfileError as exc:
+        logger.warning("Auto-clip profile unavailable for video %s: %s", video.id, exc)
+        return []
+    caps = [
+        cap
+        for cap in (profile.max_duration_seconds, project.auto_clip_max_duration_seconds)
+        if cap is not None
+    ]
+    cap = min(caps) if caps else None
+    existing = existing_candidate_ids(db, video.id)
+    chosen: list[ClipCandidate] = []
+    for candidate in candidate_service.list_video_candidates(db, video.id):
+        if candidate.id in existing:
+            continue
+        if cap is not None and candidate.end_seconds - candidate.start_seconds > cap:
+            continue
+        chosen.append(candidate)
+        if len(chosen) >= max(project.auto_clip_count, 0):
+            break
+    return chosen
+
+
+def create_auto_clips(db: Session, video: Video) -> list[Clip]:
+    """Create and queue render jobs for a project's automatic top clips.
+
+    Returns the created clips, or ``[]`` when auto clips are disabled for
+    the project, nothing qualifies, or a render job is already active.
+    """
+    project = video.project
+    if project is None or not project.auto_clips_enabled:
+        return []
+    if job_service.active_job_exists(db, video.id, JobType.GENERATE_CLIP):
+        return []
+    selected = select_auto_clip_candidates(db, video, project)
+    if not selected:
+        return []
+    try:
+        profile = get_profile(project.auto_clip_profile)
+    except UnknownProfileError:
+        return []
+    clips = create_clips_for_candidates(
+        db,
+        video,
+        selected,
+        profile,
+        max_duration_seconds=project.auto_clip_max_duration_seconds,
+    )
+    if not clips:
+        return []
+    db.commit()
+    from app.workers.queue import get_queue
+
+    job = job_service.create_job(db, video.id, JobType.GENERATE_CLIP)
+    get_queue().submit(job.id)
+    logger.info("Auto-created %d clip(s) for video %s", len(clips), video.id)
+    return clips
+
+
+def apply_auto_clips_to_project(db: Session, project: Project) -> list[Clip]:
+    """Apply a project's auto-clip config to every video that has candidates."""
+    if not project.auto_clips_enabled:
+        raise ValueError("Automatic top clips are disabled for this project")
+    clips: list[Clip] = []
+    for video in project.videos:
+        clips.extend(create_auto_clips(db, video))
+    return clips
+
+
+def _trim_context(db: Session, video: Video) -> dict:
+    """Reusable keyword arguments for trim_clip_range, per video."""
+    settings = get_settings()
+    return {
+        "segments": _transcript_segments(db, video.id),
+        "silences": _silence_runs(db, video.id),
+        "duration": video.duration_seconds or 0.0,
+        "sentence_tolerance": settings.trim_sentence_tolerance_seconds,
+        "pre_roll": settings.trim_pre_roll_seconds,
+        "post_roll": settings.trim_post_roll_seconds,
+    }
+
+
+def _transcript_segments(db: Session, video_id: int) -> list[tuple[float, float, str]]:
+    transcript = transcript_service.get_transcript_for_video(db, video_id)
+    if transcript is None:
+        return []
+    return [
+        (segment.start_seconds, segment.end_seconds, segment.text)
+        for segment in transcript.segments
+    ]
+
+
+def _silence_runs(db: Session, video_id: int) -> list[tuple[float, float]]:
+    return [
+        (event.start_seconds, event.end_seconds)
+        for event in analysis_service.list_events(db, video_id)
+        if event.type == "silence"
+    ]
+
+
+def _scene_times(db: Session, video_id: int) -> list[float]:
+    return [scene.start_seconds for scene in analysis_service.list_scenes(db, video_id)]
+
+
+def _emphasis_times(db: Session, video_id: int) -> list[float]:
+    """Emphasis moments for dynamic zoom (roadmap 12.2): audio-spike times."""
+    return [
+        event.start_seconds
+        for event in analysis_service.list_events(db, video_id)
+        if event.type == "audio_spike"
+    ]
+
+
+def _title_for(candidate: ClipCandidate) -> str:
+    reason = (candidate.reason or "").strip()
+    if reason:
+        return reason[:255]
+    category = candidate.category or "Highlight"
+    return f"{category} at {candidate.start_seconds:.0f}s"[:255]
 
 
 def _unique_words(emphases: dict[int, list[str]]) -> list[str]:

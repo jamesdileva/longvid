@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createProject, deleteProject, getProject, listProjects, updateProject } from './projects';
+import {
+  applyAutoClips,
+  createProject,
+  deleteProject,
+  getProject,
+  listProjects,
+  updateProject,
+} from './projects';
 
 const PROJECT = {
   id: 'a'.repeat(32),
@@ -7,6 +14,10 @@ const PROJECT = {
   description: null,
   status: 'active' as const,
   workspace_path: 'projects/' + 'a'.repeat(32),
+  auto_clips_enabled: false,
+  auto_clip_count: 5,
+  auto_clip_max_duration_seconds: 60,
+  auto_clip_profile: 'shorts',
   video_count: 0,
   clip_count: 0,
   created_at: '2026-10-13T14:00:00',
@@ -64,6 +75,17 @@ describe('projects service', () => {
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${BASE}/projects/${PROJECT.id}`);
     expect(init.method).toBe('PATCH');
+  });
+
+  it('applyAutoClips posts to the auto-clips apply endpoint', async () => {
+    fetchMock.mockResolvedValue({ ok: true, json: async () => ({ clip_count: 2, status: 'queued' }) });
+
+    const result = await applyAutoClips(PROJECT.id);
+
+    expect(result).toEqual({ clip_count: 2, status: 'queued' });
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${BASE}/projects/${PROJECT.id}/auto-clips/apply`);
+    expect(init.method).toBe('POST');
   });
 
   it('deleteProject sends DELETE and resolves on 204', async () => {

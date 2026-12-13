@@ -877,7 +877,27 @@ POST   /videos/{id}/generate-clips
 
 `POST /videos/{id}/generate-clips` creates clip definitions for a candidate
 selection (`top5` | `top10` | `all` | `accepted`, or explicit `candidate_ids`)
-and queues a `generate_clip` job that renders each to MP4 with FFmpeg.
+and queues a `generate_clip` job that renders each to MP4 with FFmpeg. Clip
+creation itself lives in `services/clips.create_clips_for_candidates`, shared
+with automatic top clips.
+
+## Automatic Top Clips (Phase 14.2)
+
+A project may opt in (`auto_clips_enabled`, via `PATCH /projects/{id}`) with:
+
+```text
+auto_clip_count                  top N candidates (default 5)
+auto_clip_max_duration_seconds   duration cap in seconds (default 60, null = no project cap)
+auto_clip_profile                editing profile key (default "shorts": 9:16 + captions)
+```
+
+After a `generate_candidates` job completes, the worker selects the first N
+score-ranked candidates that are not already clipped and fit the effective cap
+(the stricter of the profile cap and the project cap), creates their clips, and
+queues a `generate_clip` job. `POST /projects/{id}/auto-clips/apply` runs the
+same selection on demand for videos that already have candidates (409 when
+disabled). The roadmap example — "Top 5, under 60 seconds, 9:16, with
+captions" — is exactly the defaults.
 
 ## Exports
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
+import AutoClipsPanel from '../components/AutoClipsPanel';
 import CandidatesPanel from '../components/CandidatesPanel';
 import ClipsPanel from '../components/ClipsPanel';
 import VideoCard from '../components/VideoCard';
@@ -27,6 +28,7 @@ export default function ProjectDetail() {
   const [jobsByVideo, setJobsByVideo] = useState<Record<number, Job[]>>({});
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [clipsRefreshKey, setClipsRefreshKey] = useState(0);
   const videoElements = useRef(new Map<number, HTMLVideoElement | null>());
 
   const registerVideoElement = (videoId: number, element: HTMLVideoElement | null) => {
@@ -216,6 +218,19 @@ export default function ProjectDetail() {
     }
   }
 
+  // Auto clips were applied: refresh counts, job state, and the clips list.
+  async function handleAutoClipsApplied() {
+    setClipsRefreshKey((current) => current + 1);
+    try {
+      setProject(await getProject(id));
+    } catch {
+      // Counts refresh on the next load; the clips list already refreshed.
+    }
+    for (const video of videos) {
+      void handleRefreshJobs(video.id);
+    }
+  }
+
   // A watched-folder scan imported new videos; reload the list.
   async function handleVideosChanged() {
     try {
@@ -321,6 +336,19 @@ export default function ProjectDetail() {
       </div>
 
       <div className="panel">
+        <h2>Automatic Top Clips</h2>
+        <p className="empty-note">
+          When enabled, each video's best qualifying moments are turned into finished clips
+          automatically — for example the top 5, under 60 seconds, in 9:16 with captions.
+        </p>
+        <AutoClipsPanel
+          project={project}
+          onProjectChange={setProject}
+          onClipsApplied={() => void handleAutoClipsApplied()}
+        />
+      </div>
+
+      <div className="panel">
         <h2>Highlights</h2>
         <CandidatesPanel
           projectId={id}
@@ -336,6 +364,7 @@ export default function ProjectDetail() {
       <div className="panel">
         <h2>Clips</h2>
         <ClipsPanel
+          key={clipsRefreshKey}
           projectId={id}
           videos={videos.map((video) => ({ id: video.id, filename: video.filename }))}
           onJobsChanged={(videoId) => void handleRefreshJobs(videoId)}

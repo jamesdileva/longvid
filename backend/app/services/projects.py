@@ -67,6 +67,21 @@ def update_project(db: Session, project_id: str, data: ProjectUpdate) -> Project
         project.description = description.strip() if description else None
     if "status" in fields and fields["status"] is not None:
         project.status = fields["status"]
+    if "auto_clips_enabled" in fields and fields["auto_clips_enabled"] is not None:
+        project.auto_clips_enabled = fields["auto_clips_enabled"]
+    if "auto_clip_count" in fields and fields["auto_clip_count"] is not None:
+        project.auto_clip_count = fields["auto_clip_count"]
+    if "auto_clip_max_duration_seconds" in fields:
+        # Explicit null clears the cap; missing key leaves it untouched.
+        project.auto_clip_max_duration_seconds = fields["auto_clip_max_duration_seconds"]
+    if "auto_clip_profile" in fields and fields["auto_clip_profile"] is not None:
+        from app.editing import UnknownProfileError, get_profile
+
+        try:
+            get_profile(fields["auto_clip_profile"])
+        except UnknownProfileError as exc:
+            raise ValueError(str(exc)) from exc
+        project.auto_clip_profile = fields["auto_clip_profile"]
 
     db.commit()
     db.refresh(project)
@@ -101,6 +116,10 @@ def to_read_model(db: Session, project: Project) -> ProjectRead:
         description=project.description,
         status=project.status,
         workspace_path=project.workspace_path,
+        auto_clips_enabled=project.auto_clips_enabled,
+        auto_clip_count=project.auto_clip_count,
+        auto_clip_max_duration_seconds=project.auto_clip_max_duration_seconds,
+        auto_clip_profile=project.auto_clip_profile,
         video_count=video_count,
         clip_count=clip_count,
         created_at=project.created_at,

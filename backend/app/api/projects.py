@@ -9,6 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.schemas import ProjectCreate, ProjectRead, ProjectUpdate
+from app.services import clips as clip_service
 from app.services import projects as project_service
 from app.services.workspace import WorkspaceError
 
@@ -52,6 +53,23 @@ def update_project(project_id: str, payload: ProjectUpdate, db: DbSession) -> Pr
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
     return project_service.to_read_model(db, project)
+
+
+@router.post(
+    "/{project_id}/auto-clips/apply",
+    response_model=dict,
+    status_code=status.HTTP_202_ACCEPTED,
+)
+def apply_auto_clips(project_id: str, db: DbSession) -> dict:
+    """Apply the project's automatic top-clip config to existing videos."""
+    project = project_service.get_project(db, project_id)
+    if project is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+    try:
+        clips = clip_service.apply_auto_clips_to_project(db, project)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
+    return {"clip_count": len(clips), "status": "queued"}
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

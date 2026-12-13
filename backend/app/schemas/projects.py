@@ -22,6 +22,12 @@ class ProjectUpdate(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     description: str | None = Field(default=None, max_length=2000)
     status: ProjectStatus | None = None
+    # Automatic top clips (roadmap 14.2). `auto_clip_max_duration_seconds`
+    # may be set to null to remove the project-level duration cap.
+    auto_clips_enabled: bool | None = None
+    auto_clip_count: int | None = Field(default=None, ge=1, le=50)
+    auto_clip_max_duration_seconds: float | None = Field(default=None, gt=0, le=3600)
+    auto_clip_profile: str | None = Field(default=None, min_length=1, max_length=32)
 
 
 class ProjectRead(BaseModel):
@@ -34,6 +40,10 @@ class ProjectRead(BaseModel):
     description: str | None
     status: ProjectStatus
     workspace_path: str
+    auto_clips_enabled: bool
+    auto_clip_count: int
+    auto_clip_max_duration_seconds: float | None
+    auto_clip_profile: str
     video_count: int
     clip_count: int
     created_at: datetime
