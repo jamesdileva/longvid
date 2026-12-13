@@ -4,6 +4,7 @@ import AutoClipsPanel from '../components/AutoClipsPanel';
 import CandidatesPanel from '../components/CandidatesPanel';
 import ClipsPanel from '../components/ClipsPanel';
 import FeedbackPanel from '../components/FeedbackPanel';
+import PreferencesPanel from '../components/PreferencesPanel';
 import VideoCard from '../components/VideoCard';
 import VideoImportForm from '../components/VideoImportForm';
 import WatchedFoldersPanel from '../components/WatchedFoldersPanel';
@@ -379,6 +380,8 @@ export default function ProjectDetail() {
           taste over time.
         </p>
         <FeedbackPanel projectId={id} />
+        <h3>What LongVid Has Learned</h3>
+        <PreferencesPanel projectId={id} />
       </div>
     </section>
   );

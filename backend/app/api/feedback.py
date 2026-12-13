@@ -9,7 +9,7 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.feedback import FeedbackKind
-from app.schemas import FeedbackRead, FeedbackSummaryRead
+from app.schemas import FeedbackRead, FeedbackSummaryRead, PreferenceProfileRead
 from app.services import feedback as feedback_service
 from app.services import projects as project_service
 
@@ -30,6 +30,14 @@ def list_feedback(
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
     events = feedback_service.list_feedback(db, project_id, kind=kind, limit=limit)
     return [feedback_service.to_read_dict(event, filename) for event, filename in events]
+
+
+@router.get("/{project_id}/preferences", response_model=PreferenceProfileRead)
+def project_preferences(project_id: str, db: DbSession) -> dict:
+    """Learned preference profile for a project (roadmap 15.2)."""
+    if project_service.get_project(db, project_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+    return feedback_service.get_project_preferences(db, project_id)
 
 
 @router.get("/{project_id}/feedback/summary", response_model=FeedbackSummaryRead)

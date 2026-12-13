@@ -1,4 +1,9 @@
-import type { FeedbackEvent, FeedbackKind, FeedbackSummary } from '../types/feedback';
+import type {
+  FeedbackEvent,
+  FeedbackKind,
+  FeedbackSummary,
+  PreferenceProfile,
+} from '../types/feedback';
 import { apiRequest } from './http';
 
 /** Recent feedback events for a project, newest first. */
@@ -13,6 +18,11 @@ export async function listProjectFeedback(
   return apiRequest<FeedbackEvent[]>(
     `/projects/${projectId}/feedback${query ? `?${query}` : ''}`,
   );
+}
+
+/** Learned preference profile distilled from the project's feedback. */
+export async function getProjectPreferences(projectId: string): Promise<PreferenceProfile> {
+  return apiRequest<PreferenceProfile>(`/projects/${projectId}/preferences`);
 }
 
 /** Per-kind counts of every recorded decision in a project. */

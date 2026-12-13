@@ -152,6 +152,23 @@ beforeEach(() => {
     exported: 0,
     total: 0,
   });
+  vi.spyOn(feedbackService, 'getProjectPreferences').mockResolvedValue({
+    accepted: 0,
+    rejected: 0,
+    edited: 0,
+    exported: 0,
+    total: 0,
+    enough_data: false,
+    confidence: 0,
+    median_duration_seconds: null,
+    duration_range_seconds: null,
+    preferred_categories: [],
+    preferred_profiles: [],
+    accepted_audio_score: null,
+    rejected_audio_score: null,
+    captions_share: null,
+    zoom_share: null,
+  });
 });
 
 afterEach(() => {

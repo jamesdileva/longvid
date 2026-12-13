@@ -14,6 +14,37 @@ export interface FeedbackEvent {
   created_at: string;
 }
 
+export interface CategoryPreference {
+  category: string;
+  count: number;
+  share: number;
+}
+
+export interface ProfilePreference {
+  profile: string;
+  count: number;
+  share: number;
+}
+
+/** Learned per-project preferences (roadmap 15.2). */
+export interface PreferenceProfile {
+  accepted: number;
+  rejected: number;
+  edited: number;
+  exported: number;
+  total: number;
+  enough_data: boolean;
+  confidence: number;
+  median_duration_seconds: number | null;
+  duration_range_seconds: number[] | null;
+  preferred_categories: CategoryPreference[];
+  preferred_profiles: ProfilePreference[];
+  accepted_audio_score: number | null;
+  rejected_audio_score: number | null;
+  captions_share: number | null;
+  zoom_share: number | null;
+}
+
 export interface FeedbackSummary {
   accepted: number;
   rejected: number;

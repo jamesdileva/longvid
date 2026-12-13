@@ -810,3 +810,26 @@ a {
   font-size: 13px;
   margin-left: auto;
 }
+
+.preferences-list {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+}
+
+.preference-row {
+  align-items: baseline;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.preference-row dt {
+  color: var(--muted);
+  font-size: 13px;
+  min-width: 170px;
+}
+
+.preference-row dd {
+  margin: 0;
+}

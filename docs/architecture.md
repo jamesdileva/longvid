@@ -909,8 +909,20 @@ candidate status and resetting to `pending` record nothing. Target ids
 carry no foreign keys on purpose: the history must survive candidate
 regeneration, which deletes candidate rows. Read via
 `GET /projects/{id}/feedback` (optional `kind` filter, `limit`) and
-`GET /projects/{id}/feedback/summary` (per-kind counts). Sprint 15.2 will
-distil this history into a preference model; 15.3 feeds it into scoring.
+`GET /projects/{id}/feedback/summary` (per-kind counts).
+
+## Preference Model (Phase 15.2)
+
+`GET /projects/{id}/preferences` distils the history into a per-project
+preference profile, computed on demand (no stored state to drift):
+feedback events are resolved to their candidate/clip rows and fed to the
+pure `app/analysis/preferences.py`. Positive samples (accepted candidates
++ exported clips) yield a median and typical (p25–p75) duration range,
+top categories, top editing profiles (exported + edited clips), accepted
+vs rejected audio-score averages, and captions/zoom shares among exports.
+Patterns are reported only with at least 3 positive samples; `confidence`
+ramps with resolved-sample count (full at 20). Sprint 15.3 will feed this
+profile into candidate scoring.
 
 ## Exports
 

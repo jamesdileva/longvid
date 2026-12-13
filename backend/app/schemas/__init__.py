@@ -6,7 +6,13 @@ from app.schemas.clips import ClipGenerateRequest, ClipRead, ClipUpdate
 from app.schemas.content_profiles import ContentProfileRead
 from app.schemas.editing import EditingProfileRead
 from app.schemas.exports import ExportCreate, ExportPresetRead, ExportRead
-from app.schemas.feedback import FeedbackRead, FeedbackSummaryRead
+from app.schemas.feedback import (
+    CategoryPreferenceRead,
+    FeedbackRead,
+    FeedbackSummaryRead,
+    PreferenceProfileRead,
+    ProfilePreferenceRead,
+)
 from app.schemas.health import HealthResponse
 from app.schemas.jobs import JobProcessRequest, JobRead, JobSummaryRead
 from app.schemas.projects import ProjectCreate, ProjectRead, ProjectUpdate
@@ -25,6 +31,7 @@ from app.schemas.watched_folders import (
 __all__ = [
     "CandidateRead",
     "CandidateStatusUpdate",
+    "CategoryPreferenceRead",
     "ClipGenerateRequest",
     "ClipRead",
     "ClipUpdate",
@@ -40,6 +47,8 @@ __all__ = [
     "JobProcessRequest",
     "JobRead",
     "JobSummaryRead",
+    "PreferenceProfileRead",
+    "ProfilePreferenceRead",
     "ProjectCreate",
     "ProjectRead",
     "ProjectUpdate",
