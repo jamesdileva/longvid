@@ -31,6 +31,11 @@ class SemanticWindow:
     transcript: str
     events: list[WindowEvent] = field(default_factory=list)
     scene_count: int = 0
+    # Whole-video context (roadmap 16.2), attached by narrative_arc.enrich_windows.
+    context_before: str = ""
+    context_after: str = ""
+    video_topics: tuple[str, ...] = ()
+    position_percent: int | None = None
 
     def render_prompt(
         self, guidance: str | None = None, frame_description: str | None = None
@@ -68,6 +73,21 @@ class SemanticWindow:
         )
         if frame_description:
             lines.extend(["", "Frame (mid-window):", frame_description])
+        if (
+            self.position_percent is not None
+            or self.video_topics
+            or self.context_before
+            or self.context_after
+        ):
+            lines.extend(["", "Video context:"])
+            if self.position_percent is not None:
+                lines.append(f"- Position: {self.position_percent}% through the video")
+            if self.video_topics:
+                lines.append(f"- Topics: {', '.join(self.video_topics)}")
+            if self.context_before:
+                lines.append(f"- Before this window: {self.context_before}")
+            if self.context_after:
+                lines.append(f"- After this window: {self.context_after}")
         if guidance:
             lines.extend(["", "Content focus:", guidance])
         lines.extend(["", "Is this a highlight worth clipping?"])

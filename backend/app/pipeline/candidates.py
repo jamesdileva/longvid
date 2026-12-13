@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from app.analysis import scoring
 from app.analysis.content_profiles import DEFAULT_CONTENT_PROFILE_KEY, get_content_profile
+from app.analysis.narrative_arc import enrich_windows
 from app.analysis.preferences import apply_preferences
 from app.analysis.windowing import WindowEvent, build_windows
 from app.config import Settings, get_settings
@@ -81,6 +82,9 @@ def generate_candidates(db: Session, job: ProcessingJob) -> None:
         window_seconds=settings.semantic_window_seconds,
         scene_boundaries=scene_boundaries,
     )
+    # Long-context understanding (16.2): judge each window with its place in
+    # the whole video — position, overall topics, and neighbouring windows.
+    windows = enrich_windows(windows, duration_seconds=duration, segments=segments)
     job_service.update_progress(db, job, 0.35)
 
     provider = _llm_provider_or_none(settings)

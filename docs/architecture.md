@@ -539,6 +539,18 @@ description for tests. A true VLM provider can later replace
 Everything degrades gracefully: no vision provider, a sampling failure,
 or `LONGVID_MULTIMODAL_ENABLED=false` falls back to the text-only prompt.
 
+## 14.4.3 Long-Context Understanding (Phase 16.2)
+
+Windows are no longer judged in isolation. Before judging,
+`app/analysis/narrative_arc.enrich_windows` attaches whole-video context
+to each window: its relative position through the video, the video's top
+transcript topics (frequency-ranked, stopword-filtered), and snippets of
+the neighbouring windows. The prompt gains a `Video context:` section,
+so the judge can tell setup from payoff and avoid endorsing clips that
+only make sense with missing context. All signals are deterministic and
+computed from data the pipeline already has; explicit narrative-unit
+detection follows in Phase 16.3.
+
 ## 14.5 Editor Planner
 Determines:
 
