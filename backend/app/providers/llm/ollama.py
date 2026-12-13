@@ -34,11 +34,13 @@ class OllamaProvider(LLMProvider):
         model: str = "llama3.2",
         timeout_seconds: float = 120.0,
         temperature: float = 0.2,
+        num_gpu: int | None = None,
     ) -> None:
         self._host = host.rstrip("/")
         self._model = model
         self._timeout = timeout_seconds
         self._temperature = temperature
+        self._num_gpu = num_gpu
 
     @property
     def name(self) -> str:
@@ -52,12 +54,15 @@ class OllamaProvider(LLMProvider):
             return False
 
     def judge_window(self, prompt: str) -> HighlightJudgment:
+        options: dict = {"temperature": self._temperature}
+        if self._num_gpu is not None:
+            options["num_gpu"] = self._num_gpu
         body = {
             "model": self._model,
             "prompt": f"{prompt}\n\nRespond ONLY with JSON matching: {_JSON_SCHEMA_HINT}",
             "stream": False,
             "format": "json",
-            "options": {"temperature": self._temperature},
+            "options": options,
         }
         request = urllib.request.Request(
             f"{self._host}/api/generate",

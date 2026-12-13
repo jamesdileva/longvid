@@ -50,7 +50,13 @@ def _cache_key(settings: Settings) -> tuple:
     if settings.vision_provider == "synthetic":
         return ("synthetic", settings.vision_sample_interval_seconds)
     if settings.vision_provider == "vlm":
-        return ("vlm", settings.ollama_host, settings.vlm_model, settings.ollama_timeout_seconds)
+        return (
+            "vlm",
+            settings.ollama_host,
+            settings.vlm_model,
+            settings.ollama_timeout_seconds,
+            settings.ollama_num_gpu,
+        )
     return (settings.vision_provider,)
 
 
@@ -93,5 +99,6 @@ def _build(provider_cls: type[VisionProvider], settings: Settings) -> VisionProv
             host=settings.ollama_host,
             model=settings.vlm_model,
             timeout_seconds=settings.ollama_timeout_seconds,
+            num_gpu=settings.ollama_num_gpu,
         )
     return provider_cls()

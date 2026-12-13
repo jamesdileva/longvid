@@ -75,6 +75,15 @@ export default function Settings() {
           <dd>
             {settings.transcription_provider} ({settings.whisper_model})
           </dd>
+          <dt>Whisper device</dt>
+          <dd>
+            {settings.whisper_device} ({settings.whisper_compute_type}) ·{' '}
+            {settings.cuda_device_count} CUDA device(s) detected
+          </dd>
+          <dt>Ollama GPU layers</dt>
+          <dd>{settings.ollama_num_gpu === null ? 'Server default' : settings.ollama_num_gpu}</dd>
+          <dt>FFmpeg encoder</dt>
+          <dd>{settings.ffmpeg_encoder}</dd>
           <dt>Vision</dt>
           <dd>{settings.vision_provider}</dd>
           <dt>Multimodal analysis</dt>

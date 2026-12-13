@@ -43,10 +43,12 @@ class OllamaVLMProvider(VisionProvider):
         host: str = "http://127.0.0.1:11434",
         model: str = "llava",
         timeout_seconds: float = 120.0,
+        num_gpu: int | None = None,
     ) -> None:
         self._host = host.rstrip("/")
         self._model = model
         self._timeout = timeout_seconds
+        self._num_gpu = num_gpu
 
     @property
     def name(self) -> str:
@@ -70,12 +72,15 @@ class OllamaVLMProvider(VisionProvider):
             image_bytes = image_path.read_bytes()
         except OSError:
             return ""
+        options: dict = {"temperature": 0.2}
+        if self._num_gpu is not None:
+            options["num_gpu"] = self._num_gpu
         body = {
             "model": self._model,
             "prompt": _PROMPT,
             "images": [base64.b64encode(image_bytes).decode("ascii")],
             "stream": False,
-            "options": {"temperature": 0.2},
+            "options": options,
         }
         request = urllib.request.Request(
             f"{self._host}/api/generate",

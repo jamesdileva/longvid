@@ -15,6 +15,11 @@ function settings(overrides: Partial<SystemSettings> = {}): SystemSettings {
     llm_host: 'http://127.0.0.1:11434',
     transcription_provider: 'whisper',
     whisper_model: 'tiny',
+    whisper_device: 'auto',
+    whisper_compute_type: 'auto',
+    cuda_device_count: 1,
+    ollama_num_gpu: null,
+    ffmpeg_encoder: 'auto',
     vision_provider: 'opencv',
     multimodal_enabled: true,
     preference_max_weight: 0.35,
@@ -44,6 +49,7 @@ describe('Settings page', () => {
     expect(screen.getByTestId('settings-ai')).toHaveTextContent('ollama');
     expect(screen.getByTestId('settings-ai')).toHaveTextContent('llama3.2');
     expect(screen.getByTestId('settings-ai')).toHaveTextContent('whisper (tiny)');
+    expect(screen.getByTestId('settings-ai')).toHaveTextContent('1 CUDA device(s) detected');
     expect(screen.getByTestId('settings-processing')).toHaveTextContent('4h');
     expect(screen.getByTestId('settings-ffmpeg')).toHaveTextContent('Yes');
     expect(screen.getByTestId('settings-system')).toHaveTextContent('127.0.0.1:8790');

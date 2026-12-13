@@ -52,8 +52,13 @@ class Settings(BaseSettings):
     # Transcription (architecture §8): provider name + model settings.
     transcription_provider: str = "whisper"
     whisper_model: str = "tiny"
-    whisper_device: str = "cpu"
-    whisper_compute_type: str = "int8"
+    # "auto" uses CUDA+float16 when a GPU is visible to CTranslate2, else CPU+int8.
+    whisper_device: str = "auto"
+    whisper_compute_type: str = "auto"
+    # Ollama GPU layers (LLM + VLM): None leaves the server default.
+    ollama_num_gpu: int | None = None
+    # FFmpeg encode for clip cuts: auto (probe nvenc/qsv/amf) | libx264 | h264_nvenc | h264_qsv | h264_amf
+    ffmpeg_encoder: str = "auto"
     whisper_language: str | None = None  # None = auto-detect
     synthetic_segment_seconds: float = 5.0
 

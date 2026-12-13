@@ -8,6 +8,7 @@ from app.config import Settings
 from app.providers.transcription.base import TranscriptionProvider
 from app.providers.transcription.synthetic import SyntheticTranscriptionProvider
 from app.providers.transcription.whisper import FasterWhisperProvider
+from app.services.devices import resolve_whisper_device
 
 _PROVIDERS: dict[str, type[TranscriptionProvider]] = {
     "whisper": FasterWhisperProvider,
@@ -66,10 +67,13 @@ def get_transcription_provider(settings: Settings) -> TranscriptionProvider:
 
 def _build(provider_cls: type[TranscriptionProvider], settings: Settings) -> TranscriptionProvider:
     if provider_cls is FasterWhisperProvider:
+        device, compute_type = resolve_whisper_device(
+            settings.whisper_device, settings.whisper_compute_type
+        )
         return FasterWhisperProvider(
             model_size=settings.whisper_model,
-            device=settings.whisper_device,
-            compute_type=settings.whisper_compute_type,
+            device=device,
+            compute_type=compute_type,
         )
     if provider_cls is SyntheticTranscriptionProvider:
         return SyntheticTranscriptionProvider(segment_seconds=settings.synthetic_segment_seconds)

@@ -22,6 +22,11 @@ class SystemSettingsRead(BaseModel):
     llm_host: str
     transcription_provider: str
     whisper_model: str
+    whisper_device: str
+    whisper_compute_type: str
+    cuda_device_count: int
+    ollama_num_gpu: int | None
+    ffmpeg_encoder: str
     vision_provider: str
     multimodal_enabled: bool
     preference_max_weight: float

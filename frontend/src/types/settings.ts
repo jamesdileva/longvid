@@ -10,6 +10,11 @@ export interface SystemSettings {
   llm_host: string;
   transcription_provider: string;
   whisper_model: string;
+  whisper_device: string;
+  whisper_compute_type: string;
+  cuda_device_count: number;
+  ollama_num_gpu: number | null;
+  ffmpeg_encoder: string;
   vision_provider: string;
   multimodal_enabled: boolean;
   preference_max_weight: number;

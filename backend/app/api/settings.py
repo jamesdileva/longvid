@@ -8,6 +8,7 @@ from fastapi import APIRouter
 
 from app.config import get_settings
 from app.schemas.settings import SystemSettingsRead
+from app.services.devices import cuda_device_count
 
 router = APIRouter(prefix="/settings", tags=["settings"])
 
@@ -26,6 +27,11 @@ def system_settings() -> SystemSettingsRead:
         llm_host=settings.ollama_host,
         transcription_provider=settings.transcription_provider,
         whisper_model=settings.whisper_model,
+        whisper_device=settings.whisper_device,
+        whisper_compute_type=settings.whisper_compute_type,
+        cuda_device_count=cuda_device_count(),
+        ollama_num_gpu=settings.ollama_num_gpu,
+        ffmpeg_encoder=settings.ffmpeg_encoder,
         vision_provider=settings.vision_provider,
         multimodal_enabled=settings.multimodal_enabled,
         preference_max_weight=settings.preference_max_weight,

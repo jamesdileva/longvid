@@ -33,6 +33,7 @@ def _cache_key(settings: Settings) -> tuple:
             settings.ollama_model,
             settings.ollama_timeout_seconds,
             settings.llm_temperature,
+            settings.ollama_num_gpu,
         )
     return (settings.llm_provider,)
 
@@ -67,5 +68,6 @@ def _build(provider_cls: type[LLMProvider], settings: Settings) -> LLMProvider:
             model=settings.ollama_model,
             timeout_seconds=settings.ollama_timeout_seconds,
             temperature=settings.llm_temperature,
+            num_gpu=settings.ollama_num_gpu,
         )
     return provider_cls()

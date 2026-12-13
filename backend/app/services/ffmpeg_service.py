@@ -233,6 +233,50 @@ def extract_audio(video_path: Path, output_path: Path, sample_rate: int, channel
     return output_path
 
 
+_HW_ENCODERS = ("h264_nvenc", "h264_qsv", "h264_amf")
+
+
+def _probe_encoders() -> set[str]:
+    """Encoder names compiled into the configured ffmpeg (empty on failure)."""
+    settings = get_settings()
+    try:
+        result = subprocess.run(
+            [settings.ffmpeg_path, "-hide_banner", "-encoders"],
+            check=False,
+            capture_output=True,
+            text=True,
+            timeout=15,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return set()
+    return set(re.findall(r"\b[A-Za-z0-9_]+\b", result.stdout))
+
+
+def _resolve_h264_encoder(configured: str, available: set[str]) -> str:
+    """Pick the H.264 encoder for clip cuts (local GPU utilization).
+
+    ``auto`` prefers hardware encoders the local ffmpeg was built with
+    (nvenc/qsv/amf) and falls back to libx264; an explicit encoder name is
+    trusted as configured (the cut path retries with libx264 on failure).
+    """
+    name = (configured or "auto").lower()
+    if name == "auto":
+        return next((encoder for encoder in _HW_ENCODERS if encoder in available), "libx264")
+    return name
+
+
+_probe_cache: dict[str, str] = {}
+
+
+def _h264_encoder() -> str:
+    """Configured/resolved encoder, probed at most once per configuration."""
+    configured = get_settings().ffmpeg_encoder
+    if configured not in _probe_cache:
+        available = _probe_encoders() if configured.lower() == "auto" else set()
+        _probe_cache[configured] = _resolve_h264_encoder(configured, available)
+    return _probe_cache[configured]
+
+
 def cut_clip(
     video_path: Path,
     output_path: Path,
@@ -265,13 +309,20 @@ def cut_clip(
     filters = list(video_filters)
     if not filters and audio_filter is None:
         command += ["-c", "copy"]
-    else:
+        command.append(str(output_path))
+        result = _run(command, timeout=_FFMPEG_TIMEOUT)
+        if result.returncode != 0 or not output_path.is_file():
+            raise FFmpegError(f"Clip cut failed: {result.stderr.strip()}")
+        return output_path
+
+    def build(encoder: str | None) -> list[str]:
+        attempt = list(command)
         if filters:
-            command += [
+            attempt += [
                 "-vf",
                 ",".join(filters),
                 "-c:v",
-                "libx264",
+                encoder or "libx264",
                 "-preset",
                 "veryfast",
                 "-crf",
@@ -280,16 +331,25 @@ def cut_clip(
                 "yuv420p",
             ]
         else:
-            command += ["-c:v", "copy"]
+            attempt += ["-c:v", "copy"]
         if audio_filter is None:
-            command += ["-c:a", "copy"]
+            attempt += ["-c:a", "copy"]
         else:
-            command += ["-af", audio_filter, "-c:a", "aac", "-b:a", "192k"]
-    command.append(str(output_path))
-    result = _run(command, timeout=_FFMPEG_TIMEOUT)
-    if result.returncode != 0 or not output_path.is_file():
-        raise FFmpegError(f"Clip cut failed: {result.stderr.strip()}")
-    return output_path
+            attempt += ["-af", audio_filter, "-c:a", "aac", "-b:a", "192k"]
+        attempt.append(str(output_path))
+        return attempt
+
+    # Hardware encode when configured/probed; always fall back to libx264 so
+    # a missing/broken GPU encoder can never sink a render (local GPU sprint).
+    encoders = [_h264_encoder()] if filters else [None]
+    if encoders[0] not in (None, "libx264"):
+        encoders.append("libx264")
+    result = None
+    for encoder in encoders:
+        result = _run(build(encoder), timeout=_FFMPEG_TIMEOUT)
+        if result.returncode == 0 and output_path.is_file():
+            return output_path
+    raise FFmpegError(f"Clip cut failed: {result.stderr.strip() if result else 'unknown error'}")
 
 
 _VIDEO_ENCODERS = {"h264": "libx264", "h265": "libx265"}

@@ -1106,6 +1106,15 @@ survive restarts without user intervention.
   workspace bytes by category; `POST /projects/{id}/cleanup` deletes
   orphaned renders/exports/captions/thumbnails and the regenerable
   window-frame cache while always keeping referenced files.
+* **Local GPU utilization** — Whisper device defaults to `auto`
+  (`app/services/devices.py`): CUDA + float16 when CTranslate2 sees a GPU,
+  else CPU + int8, with graceful fallback for explicit-CUDA requests.
+  Ollama LLM/VLM calls accept `LONGVID_OLLAMA_NUM_GPU` layer offloading.
+  Clip re-encodes use `LONGVID_FFMPEG_ENCODER=auto` (probes
+  nvenc/qsv/amf in the local ffmpeg build, else libx264) with an automatic
+  libx264 retry when a hardware encoder fails. A remote GPU worker node
+  stays deferred (Phase 21) — it needs reachable networking the local app
+  intentionally avoids.
 
 ## Packaging & Polish (Phase 20)
 
