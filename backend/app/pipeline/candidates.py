@@ -9,11 +9,18 @@ configured weights.
 from __future__ import annotations
 
 import logging
+from dataclasses import replace
 
 from sqlalchemy.orm import Session
 
 from app.analysis import scoring
 from app.analysis.content_profiles import DEFAULT_CONTENT_PROFILE_KEY, get_content_profile
+from app.analysis.narrative import (
+    classify_window_narrative,
+    detect_narrative_units,
+    extend_to_narrative_unit,
+    unit_containing,
+)
 from app.analysis.narrative_arc import enrich_windows
 from app.analysis.preferences import apply_preferences
 from app.analysis.windowing import WindowEvent, build_windows
@@ -85,6 +92,12 @@ def generate_candidates(db: Session, job: ProcessingJob) -> None:
     # Long-context understanding (16.2): judge each window with its place in
     # the whole video — position, overall topics, and neighbouring windows.
     windows = enrich_windows(windows, duration_seconds=duration, segments=segments)
+    # Narrative detection (16.3): label each window's story role and group
+    # windows into arcs so candidates can be built around complete units.
+    windows = [
+        replace(window, narrative_role=classify_window_narrative(window)) for window in windows
+    ]
+    narrative_units = detect_narrative_units(windows)
     job_service.update_progress(db, job, 0.35)
 
     provider = _llm_provider_or_none(settings)
@@ -131,6 +144,19 @@ def generate_candidates(db: Session, job: ProcessingJob) -> None:
             source = "deterministic"
         else:
             continue
+
+        # Construct clips around complete narrative units (16.3): a highlight
+        # inside a setup->payoff arc is widened to the whole arc so the clip
+        # carries its setup, unless that would exceed the candidate cap.
+        unit = unit_containing(narrative_units, window.start_seconds)
+        start, end, extended = extend_to_narrative_unit(
+            start, end, unit, max_seconds=settings.candidate_max_seconds
+        )
+        if extended:
+            suffix = " (complete narrative unit"
+            if unit is not None and unit.has_reaction:
+                suffix += " with reaction"
+            reason = f"{reason}{suffix}.)"
 
         padded = _pad(start, end, duration, settings)
         if padded is None:

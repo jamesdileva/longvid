@@ -548,8 +548,20 @@ transcript topics (frequency-ranked, stopword-filtered), and snippets of
 the neighbouring windows. The prompt gains a `Video context:` section,
 so the judge can tell setup from payoff and avoid endorsing clips that
 only make sense with missing context. All signals are deterministic and
-computed from data the pipeline already has; explicit narrative-unit
-detection follows in Phase 16.3.
+computed from data the pipeline already has.
+
+## 14.4.4 Narrative Detection (Phase 16.3)
+
+Each window also gets a narrative role (`setup` / `payoff` / `reaction` /
+`neutral`), classified deterministically in `app/analysis/narrative.py`:
+reveal wording marks payoffs, audio-spike events mark reactions, and
+setup wording early in the video marks setups. Roles are grouped into
+narrative units (setup opens, build-up and reactions attach, payoff
+closes). When a highlight falls inside a *complete* unit (setup +
+payoff), its candidate range is extended to the unit's bounds — so clips
+carry their full story — capped at `candidate_max_seconds`, with the
+reason recorded on the candidate. Incomplete units never widen a clip.
+Roles appear in the prompt's Video context section.
 
 ## 14.5 Editor Planner
 Determines:

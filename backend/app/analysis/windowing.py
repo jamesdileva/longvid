@@ -36,6 +36,8 @@ class SemanticWindow:
     context_after: str = ""
     video_topics: tuple[str, ...] = ()
     position_percent: int | None = None
+    # Narrative role (roadmap 16.3): setup / payoff / reaction / neutral.
+    narrative_role: str = ""
 
     def render_prompt(
         self, guidance: str | None = None, frame_description: str | None = None
@@ -78,10 +80,13 @@ class SemanticWindow:
             or self.video_topics
             or self.context_before
             or self.context_after
+            or self.narrative_role
         ):
             lines.extend(["", "Video context:"])
             if self.position_percent is not None:
                 lines.append(f"- Position: {self.position_percent}% through the video")
+            if self.narrative_role:
+                lines.append(f"- Narrative role: {self.narrative_role}")
             if self.video_topics:
                 lines.append(f"- Topics: {', '.join(self.video_topics)}")
             if self.context_before:
