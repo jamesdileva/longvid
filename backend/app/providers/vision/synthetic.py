@@ -24,6 +24,12 @@ class SyntheticVisionProvider(VisionProvider):
     def is_available(self) -> bool:
         return True
 
+    def describe_frame(self, image_path: Path) -> str:
+        """Fixed synthetic description; the file itself is not inspected."""
+        return (
+            "Synthetic visual: a subject is visible near the center of a bright, high-detail frame."
+        )
+
     def track_subjects(self, video_path: Path, *, duration_seconds: float) -> SubjectTrack:
         if duration_seconds <= 0:
             return SubjectTrack(samples=())

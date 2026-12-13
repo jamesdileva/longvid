@@ -32,11 +32,15 @@ class SemanticWindow:
     events: list[WindowEvent] = field(default_factory=list)
     scene_count: int = 0
 
-    def render_prompt(self, guidance: str | None = None) -> str:
+    def render_prompt(
+        self, guidance: str | None = None, frame_description: str | None = None
+    ) -> str:
         """The structured prompt text sent to the LLM.
 
         ``guidance`` is the selected content profile's focus (roadmap Phase 13);
         it steers what counts as a highlight without changing the window data.
+        ``frame_description`` is the visual modality (roadmap 16.1): a
+        provider-written description of a mid-window frame, when available.
         """
         lines = [
             "VIDEO WINDOW",
@@ -62,6 +66,8 @@ class SemanticWindow:
                 f"Scene changes in window: {self.scene_count}",
             ]
         )
+        if frame_description:
+            lines.extend(["", "Frame (mid-window):", frame_description])
         if guidance:
             lines.extend(["", "Content focus:", guidance])
         lines.extend(["", "Is this a highlight worth clipping?"])

@@ -25,11 +25,19 @@ from app.providers.llm import (
     ProviderUnavailableError,
     get_llm_provider,
 )
+from app.providers.vision import (
+    VisionProvider,
+    VisionProviderUnavailableError,
+    get_vision_provider,
+)
 from app.services import analysis as analysis_service
 from app.services import candidates as candidate_service
 from app.services import feedback as feedback_service
+from app.services import ffmpeg_service
 from app.services import jobs as job_service
 from app.services import transcripts as transcript_service
+from app.services.ffmpeg_service import FFmpegError
+from app.services.workspace import WorkspaceError, asset_path
 
 logger = logging.getLogger("longvid.candidates")
 
@@ -76,13 +84,24 @@ def generate_candidates(db: Session, job: ProcessingJob) -> None:
     job_service.update_progress(db, job, 0.35)
 
     provider = _llm_provider_or_none(settings)
+    # Multimodal context (16.1) only matters when an LLM will judge the
+    # window; the deterministic fallback path never reads the prompt.
+    vision_provider = _vision_provider_or_none(settings) if provider is not None else None
     selected: list[tuple[float, float, dict]] = []
     for window in windows:
         hits = content_profile.keyword_hits(window.transcript)
         judgment = None
         if provider is not None:
             try:
-                judgment = provider.judge_window(window.render_prompt(content_profile.guidance))
+                frame_description = (
+                    _describe_window_frame(video, window, vision_provider, settings)
+                    if vision_provider is not None
+                    else ""
+                )
+                prompt = window.render_prompt(
+                    content_profile.guidance, frame_description=frame_description or None
+                )
+                judgment = provider.judge_window(prompt)
             except (LLMValidationError, ProviderUnavailableError) as exc:
                 # A single bad window must not sink the run.
                 logger.warning("Window at %.1fs skipped: %s", window.start_seconds, exc)
@@ -173,6 +192,44 @@ def rescore_candidates(db: Session, job: ProcessingJob) -> None:
 
 # ---------------------------------------------------------------------------
 # helpers
+
+
+def _vision_provider_or_none(settings: Settings) -> VisionProvider | None:
+    """Vision provider for frame descriptions, or None when unavailable."""
+    if not settings.multimodal_enabled:
+        return None
+    try:
+        return get_vision_provider(settings)
+    except VisionProviderUnavailableError as exc:
+        logger.warning("Vision provider unavailable; text-only analysis: %s", exc)
+        return None
+
+
+def _describe_window_frame(video, window, vision_provider: VisionProvider, settings) -> str:
+    """Capture a mid-window frame and describe it (roadmap 16.1).
+
+    Frames are cached under the video's candidate-thumbs directory keyed by
+    window start. Any failure (missing source, ffmpeg error) degrades to an
+    empty description — the window is still judged on its other modalities.
+    """
+    try:
+        source = asset_path(video.project_id, f"source/{video.relative_path}")
+    except WorkspaceError:
+        return ""
+    if source is None or not source.is_file():
+        return ""
+    midpoint = (window.start_seconds + window.end_seconds) / 2
+    output_dir = candidate_service.candidate_thumbnail_dir(video.project_id, video.id)
+    frame_path = output_dir / f"window-{int(window.start_seconds * 1000)}.jpg"
+    try:
+        if not frame_path.is_file():
+            ffmpeg_service.generate_thumbnail(
+                source, frame_path, midpoint, settings.thumbnail_width
+            )
+    except FFmpegError as exc:
+        logger.warning("Window frame sampling failed at %.1fs: %s", midpoint, exc)
+        return ""
+    return vision_provider.describe_frame(frame_path)
 
 
 def _llm_provider_or_none(settings: Settings) -> LLMProvider | None:

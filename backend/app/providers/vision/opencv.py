@@ -32,6 +32,49 @@ class OpenCVVisionProvider(VisionProvider):
             return False
         return True
 
+    def describe_frame(self, image_path: Path) -> str:
+        """Describe one frame from deterministic image statistics (16.1).
+
+        Brightness, contrast, and edge density summarize the look of the
+        frame; the Haar cascade counts faces. Returns "" when the frame
+        cannot be read, so callers fall back to text-only analysis.
+        """
+        import cv2
+
+        frame = cv2.imread(str(image_path))
+        if frame is None:
+            return ""
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        brightness = float(gray.mean())
+        contrast = float(gray.std())
+        edges = cv2.Canny(gray, 50, 150)
+        edge_share = float((edges > 0).mean())
+
+        bright_label = "dark" if brightness < 80 else "bright" if brightness > 170 else "balanced"
+        contrast_label = (
+            "low-contrast"
+            if contrast < 25
+            else "high-contrast"
+            if contrast > 60
+            else "moderate-contrast"
+        )
+        detail_label = (
+            "low-detail"
+            if edge_share < 0.01
+            else "high-detail"
+            if edge_share > 0.05
+            else "moderate-detail"
+        )
+        faces = self._count_faces(cv2, gray)
+        face_label = "no faces detected" if faces == 0 else f"{faces} face(s) detected"
+        return f"{bright_label}, {contrast_label}, {detail_label}; {face_label}."
+
+    @staticmethod
+    def _count_faces(cv2, gray) -> int:
+        cascade = cv2.CascadeClassifier(cv2.data.haarcascades + _CASCADE_FILE)
+        faces = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
+        return len(faces)
+
     def track_subjects(self, video_path: Path, *, duration_seconds: float) -> SubjectTrack:
         import cv2
 

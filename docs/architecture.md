@@ -524,6 +524,21 @@ The profile catalog lives in `backend/app/analysis/content_profiles.py`; the
 selection is stored on `videos.content_profile` and updated through
 `PUT /api/videos/{id}/content-profile`.
 
+## 14.4.2 Multimodal Analysis (Phase 16.1)
+
+Candidate windows already carry transcript, audio events, and scene
+context. Phase 16.1 adds the visual modality: when an LLM will judge a
+window, a mid-window frame is sampled (cached under
+`media/candidate-thumbs/<video>/window-<start>ms.jpg`) and described by
+the configured vision provider via `describe_frame()`, then included in
+the prompt as a `Frame (mid-window):` section. The OpenCV provider
+computes deterministic frame statistics (brightness, contrast, edge
+density, Haar face count); the synthetic provider returns a fixed
+description for tests. A true VLM provider can later replace
+`describe_frame()` behind the same interface without pipeline changes.
+Everything degrades gracefully: no vision provider, a sampling failure,
+or `LONGVID_MULTIMODAL_ENABLED=false` falls back to the text-only prompt.
+
 ## 14.5 Editor Planner
 Determines:
 

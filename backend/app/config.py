@@ -137,6 +137,11 @@ class Settings(BaseSettings):
     # preference profile's confidence. 0 disables personalization.
     preference_max_weight: float = 0.35
 
+    # Multimodal analysis (roadmap 16.1): sample a mid-window frame and let
+    # the vision provider describe it for the LLM prompt. Disable to judge
+    # windows from transcript/audio/scene context only.
+    multimodal_enabled: bool = True
+
     # Candidate scoring weights (implementation-guide §16).
     scoring_weights: dict[str, float] = {
         "semantic": 0.30,

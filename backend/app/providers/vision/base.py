@@ -73,3 +73,12 @@ class VisionProvider(abc.ABC):
     @abc.abstractmethod
     def track_subjects(self, video_path: Path, *, duration_seconds: float) -> SubjectTrack:
         """Detect and track subjects across a video file."""
+
+    def describe_frame(self, image_path: Path) -> str:
+        """Short deterministic text description of one frame (roadmap 16.1).
+
+        Feeds the visual modality into multimodal candidate analysis. The
+        default is no description; providers override with frame-derived
+        observations (a future VLM provider plugs in behind this method).
+        """
+        return ""
