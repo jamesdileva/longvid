@@ -105,7 +105,8 @@ class Settings(BaseSettings):
     audio_gate_threshold_db: float = -45.0
 
     # Smart reframing (roadmap 11.3): subject detection/tracking.
-    vision_provider: str = "opencv"  # opencv | synthetic (tests/offline)
+    vision_provider: str = "opencv"  # opencv | vlm (Ollama vision) | synthetic (tests/offline)
+    vlm_model: str = "llava"  # Ollama vision model when vision_provider=vlm
     vision_sample_interval_seconds: float = 1.0
     vision_min_confidence: float = 0.5
     # When true, clips with a subject track get a smooth dynamic crop; without a

@@ -13,6 +13,7 @@ from app.config import Settings
 from app.providers.vision.base import SubjectSample, SubjectTrack, VisionProvider
 from app.providers.vision.opencv import OpenCVVisionProvider
 from app.providers.vision.synthetic import SyntheticVisionProvider
+from app.providers.vision.vlm import OllamaVLMProvider
 
 __all__ = [
     "SubjectSample",
@@ -25,6 +26,7 @@ __all__ = [
 _PROVIDERS: dict[str, type[VisionProvider]] = {
     "opencv": OpenCVVisionProvider,
     "synthetic": SyntheticVisionProvider,
+    "vlm": OllamaVLMProvider,
 }
 
 
@@ -47,6 +49,8 @@ def _cache_key(settings: Settings) -> tuple:
         )
     if settings.vision_provider == "synthetic":
         return ("synthetic", settings.vision_sample_interval_seconds)
+    if settings.vision_provider == "vlm":
+        return ("vlm", settings.ollama_host, settings.vlm_model, settings.ollama_timeout_seconds)
     return (settings.vision_provider,)
 
 
@@ -83,5 +87,11 @@ def _build(provider_cls: type[VisionProvider], settings: Settings) -> VisionProv
     if provider_cls is SyntheticVisionProvider:
         return SyntheticVisionProvider(
             sample_interval_seconds=settings.vision_sample_interval_seconds
+        )
+    if provider_cls is OllamaVLMProvider:
+        return OllamaVLMProvider(
+            host=settings.ollama_host,
+            model=settings.vlm_model,
+            timeout_seconds=settings.ollama_timeout_seconds,
         )
     return provider_cls()

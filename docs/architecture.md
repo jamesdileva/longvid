@@ -534,10 +534,14 @@ the configured vision provider via `describe_frame()`, then included in
 the prompt as a `Frame (mid-window):` section. The OpenCV provider
 computes deterministic frame statistics (brightness, contrast, edge
 density, Haar face count); the synthetic provider returns a fixed
-description for tests. A true VLM provider can later replace
-`describe_frame()` behind the same interface without pipeline changes.
-Everything degrades gracefully: no vision provider, a sampling failure,
-or `LONGVID_MULTIMODAL_ENABLED=false` falls back to the text-only prompt.
+description for tests. The opt-in `vlm` provider
+(`LONGVID_VISION_PROVIDER=vlm`, `LONGVID_VLM_MODEL=llava`) sends the
+sampled frame to a local Ollama vision model and returns a semantic
+reading of the scene (“person celebrating at a desk”) — one frame per
+window, not per-frame analysis. Everything degrades gracefully: no
+vision provider, a sampling failure, or `LONGVID_MULTIMODAL_ENABLED=false`
+falls back to the text-only prompt. The VLM provider does not track
+subjects (that stays OpenCV/synthetic); reframing falls back to static.
 
 ## 14.4.3 Long-Context Understanding (Phase 16.2)
 
