@@ -20,6 +20,12 @@ class OpenCVVisionProvider(VisionProvider):
     def __init__(self, sample_interval_seconds: float = 1.0, min_confidence: float = 0.5) -> None:
         self._interval = max(sample_interval_seconds, 0.1)
         self._min_confidence = min_confidence
+        self._cascade = None  # built once per instance (roadmap 19 caching)
+
+    def _get_cascade(self, cv2):
+        if self._cascade is None:
+            self._cascade = cv2.CascadeClassifier(cv2.data.haarcascades + _CASCADE_FILE)
+        return self._cascade
 
     @property
     def name(self) -> str:
@@ -69,10 +75,8 @@ class OpenCVVisionProvider(VisionProvider):
         face_label = "no faces detected" if faces == 0 else f"{faces} face(s) detected"
         return f"{bright_label}, {contrast_label}, {detail_label}; {face_label}."
 
-    @staticmethod
-    def _count_faces(cv2, gray) -> int:
-        cascade = cv2.CascadeClassifier(cv2.data.haarcascades + _CASCADE_FILE)
-        faces = cascade.detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
+    def _count_faces(self, cv2, gray) -> int:
+        faces = self._get_cascade(cv2).detectMultiScale(gray, scaleFactor=1.1, minNeighbors=5)
         return len(faces)
 
     def track_subjects(self, video_path: Path, *, duration_seconds: float) -> SubjectTrack:
@@ -88,7 +92,7 @@ class OpenCVVisionProvider(VisionProvider):
         return SubjectTrack(samples=tuple(samples))
 
     def _sample(self, cv2, capture, duration_seconds: float) -> list[SubjectSample]:
-        cascade = cv2.CascadeClassifier(cv2.data.haarcascades + _CASCADE_FILE)
+        cascade = self._get_cascade(cv2)
         duration = duration_seconds or self._duration(cv2, capture)
         if duration <= 0:
             return []

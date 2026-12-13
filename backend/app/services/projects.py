@@ -7,7 +7,9 @@ import uuid
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.candidate import ClipCandidate
 from app.models.clip import Clip
+from app.models.export import Export
 from app.models.project import Project
 from app.models.video import Video
 from app.schemas.projects import ProjectCreate, ProjectRead, ProjectUpdate
@@ -97,6 +99,100 @@ def delete_project(db: Session, project_id: str) -> bool:
     db.delete(project)
     db.commit()
     return True
+
+
+def get_storage(db: Session, project_id: str) -> dict | None:
+    """Workspace disk usage for a project, or ``None`` when missing."""
+    if get_project(db, project_id) is None:
+        return None
+    usage = workspace_service.storage_usage(project_id)
+    return {"project_id": project_id, **usage}
+
+
+def cleanup_project(db: Session, project_id: str) -> dict | None:
+    """Delete orphaned generated files from a project workspace (roadmap 19).
+
+    Removes rendered clips/captions/exports whose database row no longer
+    exists, candidate thumbnails for stale candidates or videos, and the
+    regenerable multimodal window-frame cache. Referenced files are
+    always kept. Returns removal counts, or ``None`` when missing.
+    """
+    if get_project(db, project_id) is None:
+        return None
+    workspace = workspace_service.workspace_path(project_id)
+    clip_ids = {
+        row
+        for row in db.execute(
+            select(Clip.id)
+            .join(Video, Video.id == Clip.video_id)
+            .where(Video.project_id == project_id)
+        ).scalars()
+    }
+    export_ids = {
+        row
+        for row in db.execute(select(Export.id).where(Export.project_id == project_id)).scalars()
+    }
+    candidate_ids = {
+        row
+        for row in db.execute(
+            select(ClipCandidate.id)
+            .join(Video, Video.id == ClipCandidate.video_id)
+            .where(Video.project_id == project_id)
+        ).scalars()
+    }
+    video_ids = {
+        row for row in db.execute(select(Video.id).where(Video.project_id == project_id)).scalars()
+    }
+
+    removed_files = 0
+    removed_bytes = 0
+
+    def sweep(directory, keep) -> None:
+        nonlocal removed_files, removed_bytes
+        if not directory.is_dir():
+            return
+        for path in sorted(directory.rglob("*")):
+            if not path.is_file() or not keep(path):
+                continue
+            try:
+                removed_bytes += path.stat().st_size
+                path.unlink()
+                removed_files += 1
+            except OSError:
+                continue
+
+    def stem_id(path) -> int | None:
+        try:
+            return int(path.stem)
+        except ValueError:
+            return None
+
+    sweep(
+        workspace / "clips" / "generated",
+        lambda path: stem_id(path) not in clip_ids,
+    )
+    sweep(
+        workspace / "clips" / "captions",
+        lambda path: stem_id(path) not in clip_ids,
+    )
+    sweep(
+        workspace / "exports",
+        lambda path: path.suffix == ".mp4" and stem_id(path) not in export_ids,
+    )
+
+    def thumbnail_orphan(path) -> bool:
+        if path.name.startswith("window-"):
+            return True  # regenerable multimodal frame cache
+        video_dir = path.parent.name
+        try:
+            if int(video_dir) not in video_ids:
+                return True
+        except ValueError:
+            return True
+        return stem_id(path) not in candidate_ids
+
+    sweep(workspace / "media" / "candidate-thumbs", thumbnail_orphan)
+    return {"removed_files": removed_files, "removed_bytes": removed_bytes}
 
 
 def to_read_model(db: Session, project: Project) -> ProjectRead:

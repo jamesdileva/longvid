@@ -1,9 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyAutoClips,
+  cleanupProject,
   createProject,
   deleteProject,
   getProject,
+  getProjectStorage,
   listProjects,
   updateProject,
 } from './projects';
@@ -85,6 +87,27 @@ describe('projects service', () => {
     expect(result).toEqual({ clip_count: 2, status: 'queued' });
     const [url, init] = fetchMock.mock.calls[0];
     expect(url).toBe(`${BASE}/projects/${PROJECT.id}/auto-clips/apply`);
+    expect(init.method).toBe('POST');
+  });
+
+  it('getProjectStorage fetches usage and cleanupProject posts', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ project_id: PROJECT.id, total_bytes: 10, categories: { clips: 10 } }),
+    });
+
+    const storage = await getProjectStorage(PROJECT.id);
+    expect(storage.total_bytes).toBe(10);
+    expect(fetchMock.mock.calls[0][0]).toBe(`${BASE}/projects/${PROJECT.id}/storage`);
+
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ removed_files: 2, removed_bytes: 30 }),
+    });
+    const cleaned = await cleanupProject(PROJECT.id);
+    expect(cleaned.removed_files).toBe(2);
+    const [url, init] = fetchMock.mock.calls[1];
+    expect(url).toBe(`${BASE}/projects/${PROJECT.id}/cleanup`);
     expect(init.method).toBe('POST');
   });
 

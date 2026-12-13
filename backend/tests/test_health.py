@@ -14,7 +14,10 @@ def test_health_returns_ok(client) -> None:
 
 def test_health_schema_fields(client) -> None:
     response = client.get("/api/health")
-    assert set(response.json().keys()) == {"status", "version", "database"}
+    body = response.json()
+    assert set(body.keys()) == {"status", "version", "database", "ffmpeg", "ffprobe"}
+    assert body["ffmpeg"] is True
+    assert body["ffprobe"] is True
 
 
 def test_openapi_exposes_health_and_projects(client) -> None:

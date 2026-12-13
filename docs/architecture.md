@@ -1088,6 +1088,21 @@ jobs left `running` by a previous shutdown are reset to `queued` and every
 pending job is resubmitted, so watched-folder imports and manual work
 survive restarts without user intervention.
 
+## Performance & Reliability (Phase 19)
+
+* **Provider caching** — transcription/vision/LLM factories cache one
+  instance per configuration, so the Whisper model loads once per process
+  (not per job) and the OpenCV Haar cascade is built once per provider.
+* **Job runtime guard** — recovery fails jobs that had already run past
+  `LONGVID_JOB_MAX_RUNTIME_SECONDS` (default 4h) instead of requeueing
+  them, so a poison job cannot crash-loop the queue.
+* **Health diagnostics** — `GET /health` also reports ffmpeg/ffprobe
+  availability; status is `degraded` when the DB or either tool is down.
+* **Storage accounting & cleanup** — `GET /projects/{id}/storage` reports
+  workspace bytes by category; `POST /projects/{id}/cleanup` deletes
+  orphaned renders/exports/captions/thumbnails and the regenerable
+  window-frame cache while always keeping referenced files.
+
 ---
 
 # 20. Real-Time Progress

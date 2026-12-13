@@ -130,6 +130,18 @@ function renderDetail(id = PROJECT.id) {
   );
 }
 
+beforeEach(() => {
+  vi.spyOn(projectsService, 'getProjectStorage').mockResolvedValue({
+    project_id: PROJECT.id,
+    total_bytes: 0,
+    categories: {},
+  });
+  vi.spyOn(projectsService, 'cleanupProject').mockResolvedValue({
+    removed_files: 0,
+    removed_bytes: 0,
+  });
+});
+
 /** Base mocks: project loads, one video, no jobs, no candidates. */
 function mockBase() {
   vi.spyOn(projectsService, 'getProject').mockResolvedValue(PROJECT);

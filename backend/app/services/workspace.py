@@ -102,6 +102,33 @@ def asset_path(project_id: str, relative: str | None) -> Path | None:
     return candidate
 
 
+def storage_usage(project_id: str) -> dict:
+    """Disk usage of a project workspace, bucketed by top-level category.
+
+    Buckets are the workspace's top-level directories (``source``,
+    ``media``, ``analysis``, ``clips``, ``exports``); anything else lands
+    in ``other`` so the total always equals the sum of the buckets.
+    """
+    workspace = workspace_path(project_id)
+    categories: dict[str, int] = {}
+    total = 0
+    if workspace.is_dir():
+        for path in workspace.rglob("*"):
+            if not path.is_file():
+                continue
+            try:
+                size = path.stat().st_size
+            except OSError:
+                continue
+            relative = path.relative_to(workspace)
+            category = relative.parts[0] if relative.parts else "other"
+            if category not in ("source", "media", "analysis", "clips", "exports"):
+                category = "other"
+            categories[category] = categories.get(category, 0) + size
+            total += size
+    return {"total_bytes": total, "categories": categories}
+
+
 def relative_workspace_path(project_id: str) -> str:
     """Workspace path as stored in the database (relative to the data dir)."""
     return f"{PROJECTS_DIRNAME}/{project_id}"

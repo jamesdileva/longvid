@@ -30,6 +30,21 @@ class ProjectUpdate(BaseModel):
     auto_clip_profile: str | None = Field(default=None, min_length=1, max_length=32)
 
 
+class StorageRead(BaseModel):
+    """Workspace disk usage by top-level category (roadmap 19)."""
+
+    project_id: str
+    total_bytes: int
+    categories: dict[str, int]
+
+
+class CleanupResult(BaseModel):
+    """Outcome of an orphan-file cleanup (roadmap 19)."""
+
+    removed_files: int
+    removed_bytes: int
+
+
 class ProjectRead(BaseModel):
     """Project representation returned by the API."""
 

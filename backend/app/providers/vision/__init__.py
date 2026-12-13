@@ -7,6 +7,8 @@ lazily so the app runs without the optional dependency.
 
 from __future__ import annotations
 
+import threading
+
 from app.config import Settings
 from app.providers.vision.base import SubjectSample, SubjectTrack, VisionProvider
 from app.providers.vision.opencv import OpenCVVisionProvider
@@ -30,22 +32,46 @@ class VisionProviderUnavailableError(RuntimeError):
     """Raised when the configured vision provider cannot be used."""
 
 
+# Instances are cached per configuration (roadmap 19): the OpenCV provider
+# caches its Haar cascade on the instance, so reuse avoids rebuilding it.
+_CACHE: dict[tuple, VisionProvider] = {}
+_CACHE_LOCK = threading.Lock()
+
+
+def _cache_key(settings: Settings) -> tuple:
+    if settings.vision_provider == "opencv":
+        return (
+            "opencv",
+            settings.vision_sample_interval_seconds,
+            settings.vision_min_confidence,
+        )
+    if settings.vision_provider == "synthetic":
+        return ("synthetic", settings.vision_sample_interval_seconds)
+    return (settings.vision_provider,)
+
+
 def get_vision_provider(settings: Settings) -> VisionProvider:
-    """Instantiate the configured provider, verifying it is usable."""
+    """Return the cached configured provider, verifying it is usable."""
     provider_cls = _PROVIDERS.get(settings.vision_provider)
     if provider_cls is None:
         available = ", ".join(sorted(_PROVIDERS))
         raise VisionProviderUnavailableError(
             f"Unknown vision provider '{settings.vision_provider}'. Available: {available}."
         )
-    provider = _build(provider_cls, settings)
-    if not provider.is_available():
-        raise VisionProviderUnavailableError(
-            f"Vision provider '{settings.vision_provider}' is not available. "
-            "Install it (pip install backend[vision]) or set "
-            "LONGVID_VISION_PROVIDER=synthetic."
-        )
-    return provider
+    key = _cache_key(settings)
+    with _CACHE_LOCK:
+        cached = _CACHE.get(key)
+        if cached is not None:
+            return cached
+        provider = _build(provider_cls, settings)
+        if not provider.is_available():
+            raise VisionProviderUnavailableError(
+                f"Vision provider '{settings.vision_provider}' is not available. "
+                "Install it (pip install backend[vision]) or set "
+                "LONGVID_VISION_PROVIDER=synthetic."
+            )
+        _CACHE[key] = provider
+        return provider
 
 
 def _build(provider_cls: type[VisionProvider], settings: Settings) -> VisionProvider:

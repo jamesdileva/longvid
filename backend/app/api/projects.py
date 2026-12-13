@@ -8,7 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.schemas import ProjectCreate, ProjectRead, ProjectUpdate
+from app.schemas import CleanupResult, ProjectCreate, ProjectRead, ProjectUpdate, StorageRead
 from app.services import clips as clip_service
 from app.services import projects as project_service
 from app.services.workspace import WorkspaceError
@@ -70,6 +70,24 @@ def apply_auto_clips(project_id: str, db: DbSession) -> dict:
     except ValueError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
     return {"clip_count": len(clips), "status": "queued"}
+
+
+@router.get("/{project_id}/storage", response_model=StorageRead)
+def project_storage(project_id: str, db: DbSession) -> dict:
+    """Workspace disk usage by category (roadmap 19)."""
+    storage = project_service.get_storage(db, project_id)
+    if storage is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+    return storage
+
+
+@router.post("/{project_id}/cleanup", response_model=CleanupResult)
+def cleanup_project(project_id: str, db: DbSession) -> dict:
+    """Remove orphaned generated files from the project workspace (19)."""
+    result = project_service.cleanup_project(db, project_id)
+    if result is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found")
+    return result
 
 
 @router.delete("/{project_id}", status_code=status.HTTP_204_NO_CONTENT)

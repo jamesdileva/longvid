@@ -15,7 +15,13 @@ from app.schemas.feedback import (
 )
 from app.schemas.health import HealthResponse
 from app.schemas.jobs import JobProcessRequest, JobRead, JobSummaryRead
-from app.schemas.projects import ProjectCreate, ProjectRead, ProjectUpdate
+from app.schemas.projects import (
+    CleanupResult,
+    ProjectCreate,
+    ProjectRead,
+    ProjectUpdate,
+    StorageRead,
+)
 from app.schemas.transcripts import TranscriptRead, TranscriptSegmentRead
 from app.schemas.videos import (
     VideoContentProfileUpdate,
@@ -32,6 +38,7 @@ __all__ = [
     "CandidateRead",
     "CandidateStatusUpdate",
     "CategoryPreferenceRead",
+    "CleanupResult",
     "ClipGenerateRequest",
     "ClipRead",
     "ClipReeditRequest",
@@ -54,6 +61,7 @@ __all__ = [
     "ProjectRead",
     "ProjectUpdate",
     "SceneRead",
+    "StorageRead",
     "TranscriptRead",
     "TranscriptSegmentRead",
     "VideoContentProfileUpdate",

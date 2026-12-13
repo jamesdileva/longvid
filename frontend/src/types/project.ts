@@ -35,6 +35,19 @@ export interface ProjectUpdate {
   auto_clip_profile?: string;
 }
 
+/** Workspace disk usage by category (roadmap 19). */
+export interface ProjectStorage {
+  project_id: string;
+  total_bytes: number;
+  categories: Record<string, number>;
+}
+
+/** Outcome of POST /projects/{id}/cleanup. */
+export interface CleanupResult {
+  removed_files: number;
+  removed_bytes: number;
+}
+
 /** Response of POST /projects/{id}/auto-clips/apply. */
 export interface AutoClipsApplyResult {
   clip_count: number;

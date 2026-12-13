@@ -11,3 +11,5 @@ class HealthResponse(BaseModel):
     status: str
     version: str
     database: str
+    ffmpeg: bool = False
+    ffprobe: bool = False

@@ -41,6 +41,9 @@ class Settings(BaseSettings):
 
     # Background job processing.
     job_workers: int = 2
+    # Jobs interrupted by a shutdown that already ran longer than this are
+    # marked failed on recovery instead of being requeued (roadmap 19).
+    job_max_runtime_seconds: float = 14400.0
 
     # Watched folders (roadmap 14.1): poll enabled folders for new videos.
     watch_enabled: bool = True

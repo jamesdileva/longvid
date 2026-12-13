@@ -931,6 +931,10 @@ Automatic upload
 Social publishing
 Team projects
 Web interface
+OpenAI-compatible LLM provider (opt-in cloud/local models via env settings)
+Anthropic LLM provider
+Vision-language model provider behind describe_frame() (true image input)
+In-app Settings UI for provider/model configuration
 ```
 
 These should not influence the initial implementation unless they become necessary.

@@ -45,15 +45,37 @@ def list_jobs_by_status(db: Session, status: JobStatus) -> list[ProcessingJob]:
     return list(db.execute(stmt).scalars())
 
 
-def recover_interrupted_jobs(db: Session) -> list[ProcessingJob]:
+def recover_interrupted_jobs(
+    db: Session, *, max_runtime_seconds: float | None = None
+) -> list[ProcessingJob]:
     """Reset jobs interrupted by a shutdown/crash back to ``queued``.
 
     Background processing (roadmap 14.3) must survive the app being closed
     to the tray, restarted, or killed: a job left ``running`` has no worker
     anymore, so it returns to the queue with progress cleared. Returns every
     now-queued job (recovered plus previously queued), oldest first.
+
+    Runtime guard (roadmap 19): a job that had already been running longer
+    than ``max_runtime_seconds`` at interruption is marked failed instead
+    of requeued, so a poison job cannot crash-loop the queue forever.
     """
+    if max_runtime_seconds is None:
+        from app.config import get_settings
+
+        max_runtime_seconds = get_settings().job_max_runtime_seconds
+    now = utcnow()
     for job in list_jobs_by_status(db, JobStatus.RUNNING):
+        if (
+            job.started_at is not None
+            and (now - job.started_at).total_seconds() > max_runtime_seconds
+        ):
+            job.status = JobStatus.FAILED
+            job.error = (
+                f"Interrupted job exceeded max runtime ({int(max_runtime_seconds)}s); "
+                "marked failed instead of requeueing"
+            )[:2000]
+            job.completed_at = now
+            continue
         job.status = JobStatus.QUEUED
         job.progress = 0.0
         job.started_at = None

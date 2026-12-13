@@ -1,4 +1,11 @@
-import type { AutoClipsApplyResult, Project, ProjectCreate, ProjectUpdate } from '../types/project';
+import type {
+  AutoClipsApplyResult,
+  CleanupResult,
+  Project,
+  ProjectCreate,
+  ProjectStorage,
+  ProjectUpdate,
+} from '../types/project';
 import { apiRequest } from './http';
 
 /** Every project, newest first. */
@@ -30,6 +37,16 @@ export async function applyAutoClips(id: string): Promise<AutoClipsApplyResult> 
   return apiRequest<AutoClipsApplyResult>(`/projects/${id}/auto-clips/apply`, {
     method: 'POST',
   });
+}
+
+/** Workspace disk usage by category for one project. */
+export async function getProjectStorage(id: string): Promise<ProjectStorage> {
+  return apiRequest<ProjectStorage>(`/projects/${id}/storage`);
+}
+
+/** Delete orphaned generated files from the project workspace. */
+export async function cleanupProject(id: string): Promise<CleanupResult> {
+  return apiRequest<CleanupResult>(`/projects/${id}/cleanup`, { method: 'POST' });
 }
 
 export async function deleteProject(id: string): Promise<void> {

@@ -5,6 +5,7 @@ import CandidatesPanel from '../components/CandidatesPanel';
 import ClipsPanel from '../components/ClipsPanel';
 import FeedbackPanel from '../components/FeedbackPanel';
 import PreferencesPanel from '../components/PreferencesPanel';
+import StoragePanel from '../components/StoragePanel';
 import VideoCard from '../components/VideoCard';
 import VideoImportForm from '../components/VideoImportForm';
 import WatchedFoldersPanel from '../components/WatchedFoldersPanel';
@@ -293,6 +294,7 @@ export default function ProjectDetail() {
             {project.status === 'active' ? 'Archive' : 'Reactivate'}
           </button>
         </div>
+        <StoragePanel projectId={id} />
       </div>
 
       <div className="panel">
