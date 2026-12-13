@@ -13,6 +13,7 @@ from app.api.feedback import router as feedback_router
 from app.api.health import router as health_router
 from app.api.jobs import router as jobs_router
 from app.api.projects import router as projects_router
+from app.api.settings import router as settings_router
 from app.api.transcripts import router as transcripts_router
 from app.api.videos import router as videos_router
 from app.api.watched_folders import router as watched_folders_router
@@ -20,6 +21,7 @@ from app.api.watched_folders import router as watched_folders_router
 api_router = APIRouter(prefix="/api")
 api_router.include_router(health_router)
 api_router.include_router(projects_router)
+api_router.include_router(settings_router)
 api_router.include_router(videos_router)
 api_router.include_router(watched_folders_router)
 api_router.include_router(jobs_router)

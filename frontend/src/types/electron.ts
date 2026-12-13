@@ -7,6 +7,8 @@ export interface LongVidBridge {
   chooseVideo(): Promise<string | null>;
   /** Opens the native directory picker for watched folders and returns a path or null. */
   chooseDirectory(): Promise<string | null>;
+  /** Absolute filesystem path for a dropped File (Electron bridge only). */
+  filePathForFile?(file: File): string;
   platform: string;
 }
 

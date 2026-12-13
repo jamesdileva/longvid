@@ -1103,6 +1103,22 @@ survive restarts without user intervention.
   orphaned renders/exports/captions/thumbnails and the regenerable
   window-frame cache while always keeping referenced files.
 
+## Packaging & Polish (Phase 20)
+
+The shipped app is an **electron-builder** package containing the renderer
+build plus the Python backend frozen as a single executable by
+**PyInstaller** (`backend/launcher.py`, `npm run package:backend`). When
+packaged, the Electron main process spawns `resources/backend/longvid-backend`
+(`.exe` on Windows) instead of a system interpreter, points
+`LONGVID_DATA_DIR` at the OS app-data folder, and loads the renderer from
+`resources/frontend/dist`. Optional engines (faster-whisper, OpenCV) are
+included in the freeze only when installed in the build venv.
+
+Polish shipped with packaging: a real Settings page backed by
+`GET /settings` (effective env-driven configuration, no secrets), FFmpeg/
+FFprobe availability on the Dashboard, drag-and-drop video import via the
+preload `webUtils` bridge, and a global React error boundary.
+
 ---
 
 # 20. Real-Time Progress

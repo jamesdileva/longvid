@@ -5,9 +5,40 @@
   "main": "main.js",
   "scripts": {
     "dev": "electron .",
-    "start": "electron ."
+    "start": "electron .",
+    "pack": "electron-builder --win dir"
   },
-  "dependencies": {
-    "electron": "44.7.0"
+  "description": "LongVid desktop shell — tray host and backend lifecycle for the local-first video editor.",
+  "author": "LongVid contributors",
+  "devDependencies": {
+    "electron": "44.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "com.longvid.app",
+    "productName": "LongVid",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "assets/**",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "../backend/dist/longvid-backend.exe",
+        "to": "backend/longvid-backend.exe"
+      },
+      {
+        "from": "../frontend/dist",
+        "to": "frontend/dist"
+      }
+    ],
+    "win": {
+      "target": ["dir"],
+      "icon": "assets/icon.ico"
+    }
   }
 }

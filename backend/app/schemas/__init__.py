@@ -22,6 +22,7 @@ from app.schemas.projects import (
     ProjectUpdate,
     StorageRead,
 )
+from app.schemas.settings import SystemSettingsRead
 from app.schemas.transcripts import TranscriptRead, TranscriptSegmentRead
 from app.schemas.videos import (
     VideoContentProfileUpdate,
@@ -62,6 +63,7 @@ __all__ = [
     "ProjectUpdate",
     "SceneRead",
     "StorageRead",
+    "SystemSettingsRead",
     "TranscriptRead",
     "TranscriptSegmentRead",
     "VideoContentProfileUpdate",

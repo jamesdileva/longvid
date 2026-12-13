@@ -8,6 +8,7 @@ interface VideoImportFormProps {
 export default function VideoImportForm({ onImport }: VideoImportFormProps) {
   const [path, setPath] = useState('');
   const [busy, setBusy] = useState(false);
+  const [dragNote, setDragNote] = useState<string | null>(null);
 
   async function submit(candidate: string) {
     const trimmed = candidate.trim();
@@ -29,6 +30,21 @@ export default function VideoImportForm({ onImport }: VideoImportFormProps) {
     if (chosen) await submit(chosen);
   }
 
+  async function handleDrop(event: React.DragEvent) {
+    event.preventDefault();
+    setDragNote(null);
+    const file = event.dataTransfer.files?.[0];
+    if (!file) return;
+    const bridge = window.longvid;
+    const droppedPath = bridge?.filePathForFile?.(file);
+    if (!droppedPath) {
+      // Plain-browser dev has no filesystem path for dropped files.
+      setDragNote('Drag-and-drop works in the desktop app — here, type or browse for a path.');
+      return;
+    }
+    await submit(droppedPath);
+  }
+
   return (
     <form
       className="video-import"
@@ -36,6 +52,8 @@ export default function VideoImportForm({ onImport }: VideoImportFormProps) {
         event.preventDefault();
         void submit(path);
       }}
+      onDragOver={(event) => event.preventDefault()}
+      onDrop={(event) => void handleDrop(event)}
     >
       <input
         aria-label="Video file path"
@@ -49,6 +67,7 @@ export default function VideoImportForm({ onImport }: VideoImportFormProps) {
       <button type="submit" disabled={busy || !path.trim()}>
         {busy ? 'Importing…' : 'Import video'}
       </button>
+      {dragNote && <p className="empty-note">{dragNote}</p>}
     </form>
   );
 }

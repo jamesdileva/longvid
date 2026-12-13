@@ -19,7 +19,9 @@
     "format": "npm run format:backend && npm run format:frontend",
     "format:backend": "node scripts/py.mjs -m ruff format . && node scripts/py.mjs -m ruff check --fix .",
     "format:frontend": "npm run format -w @longvid/frontend",
-    "build": "npm run build -w @longvid/frontend"
+    "build": "npm run build -w @longvid/frontend",
+    "package:backend": "node scripts/package-backend.mjs",
+    "package": "npm run build && npm run package:backend && npm run pack -w @longvid/electron"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

@@ -55,6 +55,18 @@ export default function Dashboard() {
             <dd data-testid="backend-version">{health.version}</dd>
             <dt>Database</dt>
             <dd>{health.database}</dd>
+            {health.ffmpeg !== undefined && (
+              <>
+                <dt>FFmpeg</dt>
+                <dd data-testid="health-ffmpeg">{health.ffmpeg ? 'Available' : 'Missing'}</dd>
+              </>
+            )}
+            {health.ffprobe !== undefined && (
+              <>
+                <dt>FFprobe</dt>
+                <dd data-testid="health-ffprobe">{health.ffprobe ? 'Available' : 'Missing'}</dd>
+              </>
+            )}
           </dl>
         )}
       </div>

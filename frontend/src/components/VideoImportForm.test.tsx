@@ -46,6 +46,35 @@ describe('VideoImportForm', () => {
     });
   });
 
+  it('imports a dropped file via the Electron bridge path', async () => {
+    (window as { longvid?: unknown }).longvid = {
+      chooseVideo: vi.fn(),
+      filePathForFile: (file: File) => `D:/dropped/${file.name}`,
+    };
+    const onImport = vi.fn().mockResolvedValue(undefined);
+
+    const { container } = render(<VideoImportForm onImport={onImport} />);
+    fireEvent.drop(container.querySelector('form')!, {
+      dataTransfer: { files: [new File(['x'], 'clip.mp4')] },
+    });
+
+    await waitFor(() => {
+      expect(onImport).toHaveBeenCalledWith('D:/dropped/clip.mp4');
+    });
+  });
+
+  it('explains drag-drop needs the desktop app in a plain browser', async () => {
+    const { container } = render(<VideoImportForm onImport={vi.fn()} />);
+
+    fireEvent.drop(container.querySelector('form')!, {
+      dataTransfer: { files: [new File(['x'], 'clip.mp4')] },
+    });
+
+    expect(
+      await screen.findByText(/Drag-and-drop works in the desktop app/),
+    ).toBeInTheDocument();
+  });
+
   it('disables Browse without the Electron bridge', () => {
     render(<VideoImportForm onImport={vi.fn()} />);
 

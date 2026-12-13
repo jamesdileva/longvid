@@ -101,6 +101,27 @@ Run the backend standalone (API on `http://127.0.0.1:8790`):
 backend\.venv\Scripts\python -m backend.app.main
 ```
 
+### Packaging (roadmap 20)
+
+The desktop app ships as an Electron shell with the Python backend frozen
+inside it via PyInstaller — no system Python needed at runtime:
+
+```powershell
+# Optional full-featured backend (Whisper + OpenCV) before freezing:
+backend\.venv\Scripts\pip install -e backend[whisper,vision]
+backend\.venv\Scripts\pip install -e backend[packaging]
+npm install   # provides electron-builder
+
+npm run package   # frontend build + backend freeze + electron-builder (dir target)
+```
+
+Output: `electron/dist/win-unpacked/LongVid.exe` with
+`resources/backend/longvid-backend.exe` and `resources/frontend/dist/`.
+The packaged backend binds `127.0.0.1` only and stores its data under the
+OS app-data folder (`LONGVID_DATA_DIR` is set by the shell). Change the
+`win.target` in `electron/package.json` (`dir` → `nsis`/`portable`) for an
+installer build.
+
 ### Commands
 
 | Command                | Description                              |

@@ -48,19 +48,54 @@ function pythonCandidates() {
   return [path.join(BACKEND_DIR, '.venv', 'bin', 'python'), 'python3'];
 }
 
+function spawnBackendProcess(command, args, options, label) {
+  const child = spawn(command, args, options);
+  child.on('error', (error) => console.error('[backend] failed to launch:', error.message));
+  child.stdout.on('data', (chunk) => console.log(`[backend] ${chunk}`.trimEnd()));
+  child.stderr.on('data', (chunk) => console.error(`[backend] ${chunk}`.trimEnd()));
+  console.log(`[backend] launched with ${label}`);
+  return child;
+}
+
 function spawnBackend() {
+  if (app.isPackaged) {
+    // Packaged build: launch the PyInstaller-frozen backend shipped as an
+    // extra resource, with writable data under the OS app-data folder
+    // (roadmap 20 packaging). The exe binds 127.0.0.1 only, like dev.
+    const executableName = process.platform === 'win32' ? 'longvid-backend.exe' : 'longvid-backend';
+    const executable = path.join(process.resourcesPath, 'backend', executableName);
+    const dataDir = path.join(app.getPath('userData'), 'data');
+    try {
+      return spawnBackendProcess(
+        executable,
+        [],
+        {
+          env: {
+            ...process.env,
+            LONGVID_PORT: String(BACKEND_PORT),
+            LONGVID_DATA_DIR: dataDir,
+          },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+        executable,
+      );
+    } catch (error) {
+      console.error('[backend] could not launch packaged backend:', error.message);
+      return null;
+    }
+  }
   for (const interpreter of pythonCandidates()) {
     try {
-      const child = spawn(interpreter, ['-m', 'app.main'], {
-        cwd: BACKEND_DIR,
-        env: { ...process.env, LONGVID_PORT: String(BACKEND_PORT) },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      });
-      child.on('error', (error) => console.error('[backend] failed to launch:', error.message));
-      child.stdout.on('data', (chunk) => console.log(`[backend] ${chunk}`.trimEnd()));
-      child.stderr.on('data', (chunk) => console.error(`[backend] ${chunk}`.trimEnd()));
-      console.log(`[backend] launched with ${interpreter}`);
-      return child;
+      return spawnBackendProcess(
+        interpreter,
+        ['-m', 'app.main'],
+        {
+          cwd: BACKEND_DIR,
+          env: { ...process.env, LONGVID_PORT: String(BACKEND_PORT) },
+          stdio: ['ignore', 'pipe', 'pipe'],
+        },
+        interpreter,
+      );
     } catch (error) {
       console.error(`[backend] could not use ${interpreter}:`, error.message);
     }
@@ -179,7 +214,8 @@ function createWindow() {
       else mainWindow.loadURL('data:text/html,<h1>LongVid</h1><p>Vite dev server did not start.</p>');
     });
   } else {
-    mainWindow.loadFile(path.join(REPO_ROOT, 'frontend', 'dist', 'index.html'));
+    // Packaged: the renderer build ships as an extra resource.
+    mainWindow.loadFile(path.join(process.resourcesPath, 'frontend', 'dist', 'index.html'));
   }
 }
 
