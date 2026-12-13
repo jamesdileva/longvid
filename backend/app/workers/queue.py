@@ -66,6 +66,34 @@ def run_job(job_id: int) -> None:
         db.close()
 
 
+def resume_pending_jobs() -> int:
+    """Requeue interrupted jobs and submit every pending job (roadmap 14.3).
+
+    Called once at startup: jobs left ``running`` by a crash/restart have no
+    worker, so they are reset to ``queued`` and resubmitted alongside jobs
+    that were queued but never picked up. Returns how many were submitted.
+    """
+    db = get_sessionmaker()()
+    try:
+        from app.workers.handlers import HANDLERS
+
+        pending = job_service.recover_interrupted_jobs(db)
+        submitted = 0
+        for job in pending:
+            if job.type not in HANDLERS:
+                job_service.fail_job(
+                    db, job, f"No handler registered for job type {job.type.value}"
+                )
+                continue
+            get_queue().submit(job.id)
+            submitted += 1
+        if submitted:
+            logger.info("Resumed %d pending job(s) after startup", submitted)
+        return submitted
+    finally:
+        db.close()
+
+
 class JobQueue:
     """Thread pool wrapper with graceful shutdown."""
 

@@ -959,6 +959,21 @@ Pipeline progress:
 100% Analysis complete
 ```
 
+## Background Processing (Phase 14.3)
+
+Processing must continue while the window is minimized or hidden.
+In the Electron shell, closing the window hides it to the system tray
+instead of quitting (the backend child process keeps running; only an
+explicit tray **Quit LongVid** stops it), the renderer disables background
+throttling so job polling continues, and the tray tooltip reports the
+active job count from `GET /jobs/summary`
+(`{queued, running, active}`).
+
+On backend startup, `resume_pending_jobs()` makes the queue crash-safe:
+jobs left `running` by a previous shutdown are reset to `queued` and every
+pending job is resubmitted, so watched-folder imports and manual work
+survive restarts without user intervention.
+
 ---
 
 # 20. Real-Time Progress

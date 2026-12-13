@@ -39,6 +39,40 @@ def list_video_jobs(db: Session, video_id: int) -> list[ProcessingJob]:
     return list(db.execute(stmt).scalars())
 
 
+def list_jobs_by_status(db: Session, status: JobStatus) -> list[ProcessingJob]:
+    """All jobs in one lifecycle state, oldest first (recovery order)."""
+    stmt = select(ProcessingJob).where(ProcessingJob.status == status).order_by(ProcessingJob.id)
+    return list(db.execute(stmt).scalars())
+
+
+def recover_interrupted_jobs(db: Session) -> list[ProcessingJob]:
+    """Reset jobs interrupted by a shutdown/crash back to ``queued``.
+
+    Background processing (roadmap 14.3) must survive the app being closed
+    to the tray, restarted, or killed: a job left ``running`` has no worker
+    anymore, so it returns to the queue with progress cleared. Returns every
+    now-queued job (recovered plus previously queued), oldest first.
+    """
+    for job in list_jobs_by_status(db, JobStatus.RUNNING):
+        job.status = JobStatus.QUEUED
+        job.progress = 0.0
+        job.started_at = None
+        job.completed_at = None
+        job.error = None
+    db.commit()
+    queued = list_jobs_by_status(db, JobStatus.QUEUED)
+    for job in queued:
+        db.refresh(job)
+    return queued
+
+
+def count_jobs_by_status(db: Session) -> dict[str, int]:
+    """Queued/running counts for status displays (e.g. the tray tooltip)."""
+    queued = len(list_jobs_by_status(db, JobStatus.QUEUED))
+    running = len(list_jobs_by_status(db, JobStatus.RUNNING))
+    return {"queued": queued, "running": running, "active": queued + running}
+
+
 def active_job_exists(db: Session, video_id: int, job_type: JobType) -> bool:
     """True when a queued/running job of this type already exists."""
     stmt = select(ProcessingJob).where(

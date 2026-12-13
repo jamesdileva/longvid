@@ -8,12 +8,18 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
 from app.database import get_db
-from app.schemas import JobRead
+from app.schemas import JobRead, JobSummaryRead
 from app.services import jobs as job_service
 
 DbSession = Annotated[Session, Depends(get_db)]
 
 router = APIRouter(prefix="/jobs", tags=["jobs"])
+
+
+@router.get("/summary", response_model=JobSummaryRead)
+def job_summary(db: DbSession) -> dict[str, int]:
+    """Queued/running counts across all videos (declared before /{job_id})."""
+    return job_service.count_jobs_by_status(db)
 
 
 @router.get("/{job_id}", response_model=JobRead)

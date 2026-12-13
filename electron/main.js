@@ -4,13 +4,16 @@
  * Responsibilities (per docs/architecture.md and AGENTS.md):
  *  - create the application window,
  *  - spawn the FastAPI backend and wait for it to become healthy,
+ *  - keep processing in the background: closing the window hides to the
+ *    system tray (roadmap 14.3) instead of quitting, and the tray tooltip
+ *    reports active jobs; only an explicit Quit stops the backend,
  *  - expose a minimal, safe IPC bridge via the preload script,
  *  - shut the backend down cleanly.
  *
  * No business logic lives here.
  */
 
-const { app, BrowserWindow, dialog, ipcMain } = require('electron');
+const { app, BrowserWindow, Menu, Tray, dialog, ipcMain, nativeImage } = require('electron');
 const { spawn } = require('node:child_process');
 const path = require('node:path');
 const process = require('node:process');
@@ -23,9 +26,15 @@ const VITE_ORIGIN = 'http://127.0.0.1:5173';
 const HEALTH_URL = `${API_BASE}/api/health`;
 const STARTUP_TIMEOUT_MS = 60000;
 const POLL_INTERVAL_MS = 500;
+const TRAY_POLL_INTERVAL_MS = 5000;
 
 let backendProcess = null;
 let mainWindow = null;
+let tray = null;
+let trayPollTimer = null;
+// True only for an explicit quit (tray Quit or OS shutdown) — closing the
+// window hides to the tray so background processing keeps running (14.3).
+let isQuitting = false;
 
 /** Candidate interpreters, in preference order: project venv, then system python. */
 function pythonCandidates() {
@@ -77,6 +86,66 @@ async function waitFor(url, timeoutMs) {
   return false;
 }
 
+function showWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) {
+    createWindow();
+    return;
+  }
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function quitApp() {
+  isQuitting = true;
+  if (trayPollTimer) clearInterval(trayPollTimer);
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
+  app.quit();
+}
+
+/** Tray tooltip reflects live job counts so background work is visible (14.3). */
+async function refreshTrayTooltip() {
+  if (!tray) return;
+  try {
+    const response = await fetch(`${API_BASE}/api/jobs/summary`);
+    if (!response.ok) return;
+    const { active } = await response.json();
+    tray.setToolTip(
+      active > 0
+        ? `LongVid — processing in the background (${active} active job${active === 1 ? '' : 's'})`
+        : 'LongVid — idle',
+    );
+  } catch {
+    // Backend restarting; keep the previous tooltip.
+  }
+}
+
+function createTray() {
+  const iconPath = path.join(__dirname, 'assets', 'tray.png');
+  const icon = nativeImage.createFromPath(iconPath);
+  tray = new Tray(icon.isEmpty() ? nativeImage.createEmpty() : icon);
+  tray.setToolTip('LongVid');
+  tray.setContextMenu(
+    Menu.buildFromTemplate([
+      { label: 'Open LongVid', click: showWindow },
+      { type: 'separator' },
+      { label: 'Quit LongVid', click: quitApp },
+    ]),
+  );
+  tray.on('click', () => {
+    if (mainWindow && mainWindow.isVisible() && !mainWindow.isMinimized()) {
+      mainWindow.hide();
+    } else {
+      showWindow();
+    }
+  });
+  void refreshTrayTooltip();
+  trayPollTimer = setInterval(() => void refreshTrayTooltip(), TRAY_POLL_INTERVAL_MS);
+}
+
 function createWindow() {
   mainWindow = new BrowserWindow({
     width: 1280,
@@ -87,7 +156,18 @@ function createWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
+      // Job polling in the renderer must not throttle while hidden in the tray.
+      backgroundThrottling: false,
     },
+  });
+
+  // Closing the window hides to the tray; processing continues in the
+  // backend. Only an explicit quit (isQuitting) actually closes the app.
+  mainWindow.on('close', (event) => {
+    if (!isQuitting && tray) {
+      event.preventDefault();
+      mainWindow.hide();
+    }
   });
 
   const startUrl = process.env.VITE_DEV_SERVER_URL || VITE_ORIGIN;
@@ -131,6 +211,15 @@ app.whenReady().then(async () => {
     console.warn('[backend] did not report healthy in time; continuing anyway.');
   }
 
+  // Tray enables close-to-tray background processing; if it cannot be
+  // created, closing the window keeps the previous quit behavior.
+  try {
+    createTray();
+  } catch (error) {
+    console.warn('[tray] unavailable:', error.message);
+    tray = null;
+  }
+
   createWindow();
 
   app.on('activate', () => {
@@ -139,10 +228,20 @@ app.whenReady().then(async () => {
 });
 
 app.on('window-all-closed', () => {
-  app.quit();
+  // With a tray, the app lives on in the background after the window is
+  // hidden/closed; without one, fall back to quitting.
+  if (!tray) {
+    app.quit();
+  }
 });
 
 app.on('before-quit', () => {
+  isQuitting = true;
+  if (trayPollTimer) clearInterval(trayPollTimer);
+  if (tray) {
+    tray.destroy();
+    tray = null;
+  }
   if (backendProcess && !backendProcess.killed) {
     backendProcess.kill();
   }

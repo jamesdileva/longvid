@@ -19,7 +19,7 @@ from app import __version__
 from app.api import api_router
 from app.config import get_settings
 from app.database import init_db
-from app.workers.queue import shutdown_queue
+from app.workers.queue import resume_pending_jobs, shutdown_queue
 from app.workers.watcher import start_watcher, stop_watcher
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
@@ -32,6 +32,9 @@ async def lifespan(_: FastAPI) -> AsyncIterator[None]:
     settings = get_settings()
     Path(settings.data_dir).mkdir(parents=True, exist_ok=True)
     init_db()
+    # Background processing (14.3): pick up jobs interrupted by a previous
+    # shutdown before accepting new work, so nothing is lost to a restart.
+    resume_pending_jobs()
     if settings.watch_enabled:
         start_watcher(settings.watch_interval_seconds)
     logger.info("LongVid backend initialized (data dir: %s)", settings.data_dir)

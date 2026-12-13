@@ -15,6 +15,14 @@ class JobProcessRequest(BaseModel):
     type: JobType
 
 
+class JobSummaryRead(BaseModel):
+    """Aggregate active-job counts (roadmap 14.3 background indicator)."""
+
+    queued: int
+    running: int
+    active: int
+
+
 class JobRead(BaseModel):
     """Processing job representation returned by the API."""
 
