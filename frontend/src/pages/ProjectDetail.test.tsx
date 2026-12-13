@@ -10,6 +10,7 @@ import * as clipsService from '../services/clips';
 import * as contentProfilesService from '../services/contentProfiles';
 import * as editingProfilesService from '../services/editingProfiles';
 import * as exportsService from '../services/exports';
+import * as feedbackService from '../services/feedback';
 import type { Project } from '../types/project';
 import type { Video } from '../types/video';
 import type { Job } from '../types/job';
@@ -143,6 +144,14 @@ beforeEach(() => {
   vi.spyOn(editingProfilesService, 'listEditingProfiles').mockResolvedValue([]);
   vi.spyOn(exportsService, 'listExportPresets').mockResolvedValue([]);
   vi.spyOn(exportsService, 'listProjectExports').mockResolvedValue([]);
+  vi.spyOn(feedbackService, 'listProjectFeedback').mockResolvedValue([]);
+  vi.spyOn(feedbackService, 'getProjectFeedbackSummary').mockResolvedValue({
+    accepted: 0,
+    rejected: 0,
+    edited: 0,
+    exported: 0,
+    total: 0,
+  });
 });
 
 afterEach(() => {

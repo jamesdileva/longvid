@@ -6,6 +6,7 @@ from app.schemas.clips import ClipGenerateRequest, ClipRead, ClipUpdate
 from app.schemas.content_profiles import ContentProfileRead
 from app.schemas.editing import EditingProfileRead
 from app.schemas.exports import ExportCreate, ExportPresetRead, ExportRead
+from app.schemas.feedback import FeedbackRead, FeedbackSummaryRead
 from app.schemas.health import HealthResponse
 from app.schemas.jobs import JobProcessRequest, JobRead, JobSummaryRead
 from app.schemas.projects import ProjectCreate, ProjectRead, ProjectUpdate
@@ -33,6 +34,8 @@ __all__ = [
     "ExportCreate",
     "ExportPresetRead",
     "ExportRead",
+    "FeedbackRead",
+    "FeedbackSummaryRead",
     "HealthResponse",
     "JobProcessRequest",
     "JobRead",

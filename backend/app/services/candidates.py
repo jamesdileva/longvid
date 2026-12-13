@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.models.candidate import CandidateStatus, ClipCandidate
+from app.models.feedback import FeedbackKind
 from app.models.video import Video
+from app.services import feedback as feedback_service
 from app.services import ffmpeg_service
 from app.services.ffmpeg_service import FFmpegError
 from app.services.workspace import WorkspaceError, asset_path, ensure_subdir
@@ -52,13 +54,35 @@ def get_candidate(db: Session, candidate_id: int) -> ClipCandidate | None:
 
 
 def update_status(db: Session, candidate_id: int, status: CandidateStatus) -> ClipCandidate | None:
-    """Record human feedback on a candidate."""
+    """Record human feedback on a candidate.
+
+    An actual transition to accepted/rejected is also appended to the
+    feedback history (roadmap 15.1); re-applying the same status or
+    resetting to pending records nothing.
+    """
     candidate = get_candidate(db, candidate_id)
     if candidate is None:
         return None
+    previous = candidate.status
     candidate.status = status
     db.commit()
     db.refresh(candidate)
+    if previous != status and status in (CandidateStatus.ACCEPTED, CandidateStatus.REJECTED):
+        video = db.get(Video, candidate.video_id)
+        if video is not None:
+            kind = (
+                FeedbackKind.ACCEPTED
+                if status == CandidateStatus.ACCEPTED
+                else FeedbackKind.REJECTED
+            )
+            feedback_service.record_feedback(
+                db,
+                kind=kind,
+                project_id=video.project_id,
+                video_id=video.id,
+                candidate_id=candidate.id,
+            )
+            db.refresh(candidate)
     return candidate
 
 

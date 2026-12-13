@@ -899,6 +899,19 @@ same selection on demand for videos that already have candidates (409 when
 disabled). The roadmap example — "Top 5, under 60 seconds, 9:16, with
 captions" — is exactly the defaults.
 
+## Feedback Collection (Phase 15.1)
+
+Explicit user decisions are appended to a `feedback_events` history
+(`accepted` / `rejected` / `edited` / `exported`), recorded inside the
+owning services: candidate status transitions, clip title edits (only when
+the title actually changes), and export creation. Re-applying the same
+candidate status and resetting to `pending` record nothing. Target ids
+carry no foreign keys on purpose: the history must survive candidate
+regeneration, which deletes candidate rows. Read via
+`GET /projects/{id}/feedback` (optional `kind` filter, `limit`) and
+`GET /projects/{id}/feedback/summary` (per-kind counts). Sprint 15.2 will
+distil this history into a preference model; 15.3 feeds it into scoring.
+
 ## Exports
 
 ```http

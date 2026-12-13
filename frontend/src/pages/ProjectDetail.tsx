@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import AutoClipsPanel from '../components/AutoClipsPanel';
 import CandidatesPanel from '../components/CandidatesPanel';
 import ClipsPanel from '../components/ClipsPanel';
+import FeedbackPanel from '../components/FeedbackPanel';
 import VideoCard from '../components/VideoCard';
 import VideoImportForm from '../components/VideoImportForm';
 import WatchedFoldersPanel from '../components/WatchedFoldersPanel';
@@ -369,6 +370,15 @@ export default function ProjectDetail() {
           videos={videos.map((video) => ({ id: video.id, filename: video.filename }))}
           onJobsChanged={(videoId) => void handleRefreshJobs(videoId)}
         />
+      </div>
+
+      <div className="panel">
+        <h2>Learning From You</h2>
+        <p className="empty-note">
+          Every accept, reject, edit, and export is recorded so LongVid can learn your
+          taste over time.
+        </p>
+        <FeedbackPanel projectId={id} />
       </div>
     </section>
   );

@@ -10,6 +10,8 @@ from sqlalchemy.orm import Session
 from app.editing import ExportPreset
 from app.models.clip import Clip
 from app.models.export import Export, ExportStatus
+from app.models.feedback import FeedbackKind
+from app.services import feedback as feedback_service
 from app.services.workspace import WorkspaceError, asset_path, ensure_subdir
 
 RENDERABLE_STATUSES = (ExportStatus.PENDING, ExportStatus.FAILED)
@@ -41,6 +43,16 @@ def create_export(db: Session, clip: Clip, *, preset: ExportPreset, app_version:
     )
     db.add(export)
     db.commit()
+    db.refresh(export)
+    # Exporting is the strongest positive signal (roadmap 15.1).
+    feedback_service.record_feedback(
+        db,
+        kind=FeedbackKind.EXPORTED,
+        project_id=export.project_id,
+        video_id=clip.video_id,
+        clip_id=clip.id,
+        export_id=export.id,
+    )
     db.refresh(export)
     return export
 

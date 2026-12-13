@@ -39,6 +39,7 @@ from app.editing import (
 from app.editing.caption_emphasis import detect_emphasis
 from app.models.candidate import ClipCandidate
 from app.models.clip import Clip, ClipStatus
+from app.models.feedback import FeedbackKind
 from app.models.processing import JobType
 from app.models.project import Project
 from app.models.video import Video
@@ -46,6 +47,7 @@ from app.providers.vision import SubjectTrack
 from app.services import analysis as analysis_service
 from app.services import candidates as candidate_service
 from app.services import exports as export_service
+from app.services import feedback as feedback_service
 from app.services import jobs as job_service
 from app.services import transcripts as transcript_service
 from app.services.workspace import WorkspaceError, asset_path, ensure_subdir
@@ -490,14 +492,31 @@ def clips_to_render(db: Session, video_id: int) -> list[Clip]:
 
 
 def update_clip(db: Session, clip_id: int, title: str | None) -> Clip | None:
-    """Update editable clip fields."""
+    """Update editable clip fields.
+
+    An actual title change is appended to the feedback history as an
+    ``edited`` event (roadmap 15.1) — the clearest "the AI got this wrong,
+    fix it" signal we have.
+    """
     clip = get_clip(db, clip_id)
     if clip is None:
         return None
+    changed = False
     if title is not None:
-        clip.title = title.strip() or None
+        new_title = title.strip() or None
+        changed = new_title != clip.title
+        clip.title = new_title
     db.commit()
     db.refresh(clip)
+    if changed:
+        feedback_service.record_feedback(
+            db,
+            kind=FeedbackKind.EDITED,
+            project_id=clip.video.project_id,
+            video_id=clip.video_id,
+            clip_id=clip.id,
+        )
+        db.refresh(clip)
     return clip
 
 
