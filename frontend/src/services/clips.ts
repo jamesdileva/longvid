@@ -43,6 +43,18 @@ export async function updateClip(clipId: number, title: string): Promise<Clip> {
   });
 }
 
+/** Move the clip's timeline range; the backend re-renders it (roadmap 17.1). */
+export async function updateClipRange(
+  clipId: number,
+  startSeconds: number,
+  endSeconds: number,
+): Promise<Clip> {
+  return apiRequest<Clip>(`/clips/${clipId}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ start_seconds: startSeconds, end_seconds: endSeconds }),
+  });
+}
+
 export async function deleteClip(clipId: number): Promise<void> {
   await apiRequest<void>(`/clips/${clipId}`, { method: 'DELETE' });
 }

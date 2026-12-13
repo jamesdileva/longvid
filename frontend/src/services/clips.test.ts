@@ -1,5 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { deleteClip, generateClips, listProjectClips, listVideoClips, updateClip } from './clips';
+import {
+  deleteClip,
+  generateClips,
+  listProjectClips,
+  listVideoClips,
+  updateClip,
+  updateClipRange,
+} from './clips';
 
 const CLIP = {
   id: 1,
@@ -94,6 +101,21 @@ describe('clips service', () => {
     expect(url).toBe(`${BASE}/clips/1`);
     expect(init.method).toBe('PATCH');
     expect(JSON.parse(init.body)).toEqual({ title: 'Renamed' });
+  });
+
+  it('updateClipRange patches start and end seconds', async () => {
+    fetchMock.mockResolvedValue({
+      ok: true,
+      json: async () => ({ ...CLIP, start_seconds: 800, end_seconds: 840, status: 'pending' }),
+    });
+
+    const updated = await updateClipRange(1, 800, 840);
+
+    expect(updated.status).toBe('pending');
+    const [url, init] = fetchMock.mock.calls[0];
+    expect(url).toBe(`${BASE}/clips/1`);
+    expect(init.method).toBe('PATCH');
+    expect(JSON.parse(init.body)).toEqual({ start_seconds: 800, end_seconds: 840 });
   });
 
   it('deleteClip issues a DELETE', async () => {

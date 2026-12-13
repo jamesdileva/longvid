@@ -491,12 +491,22 @@ def clips_to_render(db: Session, video_id: int) -> list[Clip]:
     return list(db.execute(stmt).scalars())
 
 
-def update_clip(db: Session, clip_id: int, title: str | None) -> Clip | None:
-    """Update editable clip fields.
+def update_clip(
+    db: Session,
+    clip_id: int,
+    title: str | None,
+    *,
+    start_seconds: float | None = None,
+    end_seconds: float | None = None,
+) -> Clip | None:
+    """Update editable clip fields, including the timeline range (17.1).
 
-    An actual title change is appended to the feedback history as an
-    ``edited`` event (roadmap 15.1) — the clearest "the AI got this wrong,
-    fix it" signal we have.
+    Range edits are clamped to the source duration and the profile's
+    duration cap, mark the clip pending for re-render, and drop the
+    time-derived plan sections (zoom/pacing/hook/trim/captions) that were
+    computed for the old range; framing is recomputed for the new range.
+    An actual title or range change is appended to the feedback history
+    as an ``edited`` event (roadmap 15.1).
     """
     clip = get_clip(db, clip_id)
     if clip is None:
@@ -504,8 +514,19 @@ def update_clip(db: Session, clip_id: int, title: str | None) -> Clip | None:
     changed = False
     if title is not None:
         new_title = title.strip() or None
-        changed = new_title != clip.title
-        clip.title = new_title
+        if new_title != clip.title:
+            changed = True
+            clip.title = new_title
+    if start_seconds is not None or end_seconds is not None:
+        new_start, new_end = _clamp_range(clip, start_seconds, end_seconds)
+        if (new_start, new_end) != (clip.start_seconds, clip.end_seconds):
+            changed = True
+            clip.start_seconds = new_start
+            clip.end_seconds = new_end
+            clip.duration_seconds = round(new_end - new_start, 3)
+            clip.status = ClipStatus.PENDING
+            clip.error = None
+            _apply_range_to_plan(clip, new_start, new_end)
     db.commit()
     db.refresh(clip)
     if changed:
@@ -518,6 +539,67 @@ def update_clip(db: Session, clip_id: int, title: str | None) -> Clip | None:
         )
         db.refresh(clip)
     return clip
+
+
+def _clamp_range(
+    clip: Clip, start_seconds: float | None, end_seconds: float | None
+) -> tuple[float, float]:
+    """Validate and clamp a requested timeline range for a clip (17.1)."""
+    video = clip.video
+    duration = video.duration_seconds if video is not None else None
+    new_start = clip.start_seconds if start_seconds is None else float(start_seconds)
+    new_end = clip.end_seconds if end_seconds is None else float(end_seconds)
+    new_start = max(new_start, 0.0)
+    new_end = max(new_end, 0.0)
+    if duration:
+        new_start = min(new_start, duration)
+        new_end = min(new_end, duration)
+    try:
+        profile = get_profile(clip.editing_profile)
+    except UnknownProfileError:
+        profile = None
+    if (
+        profile is not None
+        and profile.max_duration_seconds is not None
+        and new_end - new_start > profile.max_duration_seconds
+    ):
+        new_end = new_start + profile.max_duration_seconds
+        if duration:
+            new_end = min(new_end, duration)
+    new_start = round(new_start, 3)
+    new_end = round(new_end, 3)
+    if new_end <= new_start:
+        raise ValueError("Clip end must be after its start")
+    return new_start, new_end
+
+
+def _apply_range_to_plan(clip: Clip, start_seconds: float, end_seconds: float) -> None:
+    """Refresh a clip's editing plan after a timeline range edit (17.1).
+
+    Time-derived sections computed for the old range (zoom pulses, pacing,
+    hook, trim, caption emphasis/cues) are dropped; framing is recomputed
+    for the new range. Full re-planning under manual overrides is 17.2.
+    """
+    plan = dict(clip.editing_plan or {})
+    plan["start"] = round(start_seconds, 3)
+    plan["end"] = round(end_seconds, 3)
+    for key in ("zoom_pulses", "pacing", "hook", "trim", "caption_emphasis", "caption_cue_count"):
+        plan.pop(key, None)
+    plan["captions"] = False
+    try:
+        profile = get_profile(clip.editing_profile)
+    except UnknownProfileError:
+        profile = None
+    if profile is not None and clip.video is not None:
+        framing = _framing_for_clip(
+            profile, clip.video, get_settings(), start=start_seconds, end=end_seconds
+        )
+        if framing is not None:
+            plan["framing"] = framing.to_dict()
+        else:
+            plan.pop("framing", None)
+    clip.editing_plan = plan
+    _unlink_captions(clip)
 
 
 def delete_clip(db: Session, clip_id: int) -> bool:

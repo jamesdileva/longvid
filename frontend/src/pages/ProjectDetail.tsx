@@ -368,7 +368,11 @@ export default function ProjectDetail() {
         <ClipsPanel
           key={clipsRefreshKey}
           projectId={id}
-          videos={videos.map((video) => ({ id: video.id, filename: video.filename }))}
+          videos={videos.map((video) => ({
+            id: video.id,
+            filename: video.filename,
+            duration_seconds: video.duration_seconds,
+          }))}
           onJobsChanged={(videoId) => void handleRefreshJobs(videoId)}
         />
       </div>

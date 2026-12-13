@@ -681,6 +681,64 @@ a {
   width: 100%;
 }
 
+.clip-timeline {
+  display: grid;
+  gap: 8px;
+  margin-top: 10px;
+  max-width: 560px;
+}
+
+.timeline-track {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  height: 18px;
+  position: relative;
+}
+
+.timeline-region {
+  background: rgba(91, 140, 255, 0.35);
+  border-radius: 4px;
+  height: 100%;
+  position: absolute;
+  top: 0;
+}
+
+.timeline-handle {
+  background: var(--accent);
+  border: none;
+  border-radius: 4px;
+  cursor: ew-resize;
+  height: 100%;
+  min-width: 10px;
+  padding: 0;
+  position: absolute;
+  top: 0;
+  touch-action: none;
+  transform: translateX(-50%);
+  width: 10px;
+}
+
+.timeline-controls {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.timeline-controls label {
+  align-items: center;
+  display: flex;
+  gap: 6px;
+  font-size: 13px;
+}
+
+.timeline-range {
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+
 .status-pill.pending {
   background: rgba(148, 163, 184, 0.15);
   color: var(--muted);

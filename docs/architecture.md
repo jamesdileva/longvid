@@ -563,6 +563,19 @@ carry their full story — capped at `candidate_max_seconds`, with the
 reason recorded on the candidate. Incomplete units never widen a clip.
 Roles appear in the prompt's Video context section.
 
+## 14.4.5 Timeline Editor (Phase 17.1)
+
+Each clip card carries a lightweight timeline: the clip's range over the
+source duration with draggable handles and range inputs. Saving goes
+through `PATCH /clips/{id}` with `start_seconds`/`end_seconds`, which
+validates and clamps the range to the source duration and the profile's
+duration cap, marks the clip pending (re-render is queued automatically),
+and drops the time-derived editing-plan sections (zoom pulses, pacing,
+hook, trim, caption cues) that were computed for the old range while
+recomputing framing for the new one. Range edits also record an
+`edited` feedback event. Manual crop/caption/effect overrides follow in
+Phase 17.2.
+
 ## 14.5 Editor Planner
 Determines:
 

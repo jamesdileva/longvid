@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { deleteClip, generateClips, listProjectClips } from '../services/clips';
+import ClipTimeline from './ClipTimeline';
+import { deleteClip, generateClips, listProjectClips, updateClipRange } from '../services/clips';
 import { listEditingProfiles } from '../services/editingProfiles';
 import { createExport, listExportPresets, listProjectExports } from '../services/exports';
 import { assetUrl } from '../services/videos';
@@ -11,6 +12,7 @@ import { formatDuration, formatFileSize } from '../utils/format';
 interface ClipVideo {
   id: number;
   filename: string;
+  duration_seconds?: number | null;
 }
 
 interface ClipsPanelProps {
@@ -43,6 +45,10 @@ export default function ClipsPanel({ projectId, videos, onJobsChanged }: ClipsPa
 
   const filenameById = useMemo(
     () => new Map(videos.map((video) => [video.id, video.filename])),
+    [videos],
+  );
+  const durationById = useMemo(
+    () => new Map(videos.map((video) => [video.id, video.duration_seconds ?? null])),
     [videos],
   );
   const labelByKey = useMemo(
@@ -154,6 +160,13 @@ export default function ClipsPanel({ projectId, videos, onJobsChanged }: ClipsPa
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to delete clip');
     }
+  }
+
+  async function handleSaveRange(clipId: number, startSeconds: number, endSeconds: number) {
+    const updated = await updateClipRange(clipId, startSeconds, endSeconds);
+    setClips((current) => current.map((clip) => (clip.id === updated.id ? updated : clip)));
+    // The backend queued a re-render for the new range.
+    onJobsChanged?.(updated.video_id);
   }
 
   async function handleExport(clip: Clip) {
@@ -317,6 +330,13 @@ export default function ClipsPanel({ projectId, videos, onJobsChanged }: ClipsPa
                   controls
                   preload="metadata"
                   src={assetUrl(clip.file_url) ?? undefined}
+                />
+              )}
+              {clip.status !== 'generating' && (
+                <ClipTimeline
+                  clip={clip}
+                  durationSeconds={durationById.get(clip.video_id) ?? null}
+                  onSave={handleSaveRange}
                 />
               )}
               {clip.status === 'failed' && clip.error && (

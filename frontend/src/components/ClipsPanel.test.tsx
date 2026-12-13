@@ -149,6 +149,28 @@ describe('ClipsPanel', () => {
     expect(within(screen.getByTestId('clip-card')).getByText('stream_recording.mp4')).toBeInTheDocument();
   });
 
+  it('saves a timeline range edit and shows the pending re-render', async () => {
+    vi.spyOn(clipsService, 'listProjectClips').mockResolvedValue([clip()]);
+    const rangeSpy = vi.spyOn(clipsService, 'updateClipRange').mockResolvedValue(
+      clip({ start_seconds: 812.2, end_seconds: 840, duration_seconds: 27.8, status: 'pending' }),
+    );
+    const onJobsChanged = vi.fn();
+
+    render(<ClipsPanel projectId="p" videos={VIDEOS} onJobsChanged={onJobsChanged} />);
+
+    await waitFor(() => expect(screen.getByTestId('clip-timeline')).toBeInTheDocument());
+    fireEvent.change(screen.getByLabelText('Clip end'), { target: { value: '840' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save range' }));
+
+    await waitFor(() => {
+      expect(rangeSpy).toHaveBeenCalledWith(1, 812.2, 840);
+    });
+    await waitFor(() => {
+      expect(screen.getByTestId('clip-status')).toHaveTextContent('pending');
+    });
+    expect(onJobsChanged).toHaveBeenCalledWith(7);
+  });
+
   it('shows the empty state before generation', async () => {
     vi.spyOn(clipsService, 'listProjectClips').mockResolvedValue([]);
 

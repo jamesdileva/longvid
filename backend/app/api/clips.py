@@ -94,10 +94,31 @@ def get_clip(clip_id: int, db: DbSession) -> ClipRead:
 
 @router.patch("/clips/{clip_id}", response_model=ClipRead)
 def update_clip(clip_id: int, payload: ClipUpdate, db: DbSession) -> ClipRead:
-    """Update a clip's editable fields."""
-    clip = clip_service.update_clip(db, clip_id, payload.title)
+    """Update a clip's editable fields (title and/or timeline range, 17.1).
+
+    A range change marks the clip pending and queues a re-render job.
+    """
+    existing = clip_service.get_clip(db, clip_id)
+    if existing is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Clip not found")
+    old_range = (existing.start_seconds, existing.end_seconds)
+    try:
+        clip = clip_service.update_clip(
+            db,
+            clip_id,
+            payload.title,
+            start_seconds=payload.start_seconds,
+            end_seconds=payload.end_seconds,
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     if clip is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Clip not found")
+    if (clip.start_seconds, clip.end_seconds) != old_range and not job_service.active_job_exists(
+        db, clip.video_id, JobType.GENERATE_CLIP
+    ):
+        job = job_service.create_job(db, clip.video_id, JobType.GENERATE_CLIP)
+        get_queue().submit(job.id)
     return ClipRead.model_validate(clip)
 
 

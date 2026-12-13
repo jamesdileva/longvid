@@ -25,9 +25,11 @@ class ClipGenerateRequest(BaseModel):
 
 
 class ClipUpdate(BaseModel):
-    """Editable clip fields."""
+    """Editable clip fields (title plus timeline range, roadmap 17.1)."""
 
     title: str | None = Field(default=None, max_length=255)
+    start_seconds: float | None = Field(default=None, ge=0)
+    end_seconds: float | None = Field(default=None, ge=0)
 
 
 class ClipRead(BaseModel):
