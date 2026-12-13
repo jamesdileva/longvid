@@ -74,6 +74,10 @@ function spawnBackend() {
             ...process.env,
             LONGVID_PORT: String(BACKEND_PORT),
             LONGVID_DATA_DIR: dataDir,
+            // Serve the renderer from the backend (web mode): the Vite build
+            // uses absolute /assets paths that cannot resolve under file://.
+            LONGVID_WEB_ENABLED: 'true',
+            LONGVID_WEB_DIST_DIR: path.join(process.resourcesPath, 'frontend', 'dist'),
           },
           stdio: ['ignore', 'pipe', 'pipe'],
         },
@@ -214,8 +218,11 @@ function createWindow() {
       else mainWindow.loadURL('data:text/html,<h1>LongVid</h1><p>Vite dev server did not start.</p>');
     });
   } else {
-    // Packaged: the renderer build ships as an extra resource.
-    mainWindow.loadFile(path.join(process.resourcesPath, 'frontend', 'dist', 'index.html'));
+    // Packaged: load the UI from the backend's web mode (spawned above with
+    // LONGVID_WEB_ENABLED). Absolute /assets paths in the Vite build cannot
+    // resolve under file:// — serving over http://127.0.0.1 fixes the blank
+    // window and gives correct SPA deep-linking for free.
+    mainWindow.loadURL(API_BASE);
   }
 }
 

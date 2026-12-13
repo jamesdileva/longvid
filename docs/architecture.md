@@ -1123,9 +1123,12 @@ build plus the Python backend frozen as a single executable by
 **PyInstaller** (`backend/launcher.py`, `npm run package:backend`). When
 packaged, the Electron main process spawns `resources/backend/longvid-backend`
 (`.exe` on Windows) instead of a system interpreter, points
-`LONGVID_DATA_DIR` at the OS app-data folder, and loads the renderer from
-`resources/frontend/dist`. Optional engines (faster-whisper, OpenCV) are
-included in the freeze only when installed in the build venv.
+`LONGVID_DATA_DIR` at the OS app-data folder, enables the backend's web
+mode against `resources/frontend/dist`, and loads the UI from the backend
+over `http://127.0.0.1` — the Vite build's absolute `/assets` paths cannot
+resolve under `file://` (that produced a blank window in early packaged
+builds). Optional engines (faster-whisper, OpenCV) are included in the
+freeze only when installed in the build venv.
 
 Polish shipped with packaging: a real Settings page backed by
 `GET /settings` (effective env-driven configuration, no secrets), FFmpeg/
